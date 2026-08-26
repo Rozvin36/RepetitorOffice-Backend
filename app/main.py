@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, engine
-from app.api.routers import auth, student, group
+from app.api.routers import auth, student, group, lesson
 
 
 @asynccontextmanager
@@ -40,7 +40,7 @@ app.add_middleware(
 # Роуты
 app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(student.router, prefix=settings.API_V1_STR)
-
+app.include_router(lesson.router, prefix=settings.API_V1_STR)
 app.include_router(group.router, prefix=settings.API_V1_STR)
 
 '''

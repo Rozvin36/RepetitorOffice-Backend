@@ -1,0 +1,247 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, and_
+from typing import Optional, Sequence
+from datetime import datetime, timedelta
+from app.models.lesson import Lesson
+from app.schemas.lesson import LessonCreate, LessonUpdate
+
+
+def get_date_range(period: str, date: datetime) -> Optional[tuple[datetime, datetime]]:
+    """Вычисляет диапазон дат для периода. Возвращает None для неизвестного периода."""
+    if period == "day":
+        start = date.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=1)
+    elif period == "week":
+        start = date - timedelta(days=date.weekday())
+        start = start.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=7)
+    elif period == "month":
+        start = date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if start.month == 12:
+            end = start.replace(year=start.year + 1, month=1, day=1)
+        else:
+            end = start.replace(month=start.month + 1, day=1)
+    else:
+        return None
+    return start, end
+
+
+async def get_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Optional[Lesson]:
+    """Получить занятие по ID (только своё)"""
+    result = await db.execute(
+        select(Lesson).where(
+            and_(
+                Lesson.id == lesson_id,
+                Lesson.tutor_id == tutor_id
+            )
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_lessons(
+        db: AsyncSession,
+        tutor_id: int,
+        period: Optional[str] = None,
+        date: Optional[datetime] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+        student_id: Optional[int] = None,
+        group_name: Optional[str] = None,
+        is_cancelled: Optional[bool] = None,
+        is_paid: Optional[bool] = None,
+        skip: int = 0,
+        limit: int = 100
+) -> Sequence[Lesson]:
+    """Получить занятия с фильтрами"""
+
+    conditions = [Lesson.tutor_id == tutor_id]
+
+    # Фильтры по датам
+    if period:
+        current_date = date or datetime.now()
+        date_range = get_date_range(period, current_date)
+        if date_range:
+            start, end = date_range
+            conditions.append(Lesson.start_time >= start)
+            conditions.append(Lesson.start_time < end)
+    elif start_date and end_date:
+        conditions.append(Lesson.start_time >= start_date)
+        conditions.append(Lesson.start_time < end_date)
+    elif start_date:
+        conditions.append(Lesson.start_time >= start_date)
+    elif end_date:
+        conditions.append(Lesson.start_time < end_date)
+
+    if student_id:
+        conditions.append(Lesson.student_id == student_id)
+
+    if group_name:
+        conditions.append(Lesson.group_name == group_name)
+
+    if is_cancelled is not None:
+        conditions.append(Lesson.is_cancelled == is_cancelled)
+
+    if is_paid is not None:
+        conditions.append(Lesson.is_paid == is_paid)
+
+    query = select(Lesson).where(and_(*conditions))
+    query = query.order_by(Lesson.start_time).offset(skip).limit(limit)
+
+    result = await db.execute(query)
+    return result.scalars().all()
+
+
+async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: int) -> Lesson:
+    """Создать занятие"""
+    lesson = Lesson(
+        tutor_id=tutor_id,
+        student_id=lesson_data.student_id,
+        group_name=lesson_data.group_name,
+        start_time=lesson_data.start_time,
+        end_time=lesson_data.end_time,
+        discipline=lesson_data.discipline,
+        topic=lesson_data.topic,
+        homework=lesson_data.homework,
+        score=lesson_data.score,
+        price=lesson_data.price
+    )
+    db.add(lesson)
+    await db.commit()
+    await db.refresh(lesson)
+    return lesson
+
+
+async def update_lesson(
+        db: AsyncSession,
+        lesson_id: int,
+        tutor_id: int,
+        lesson_update: LessonUpdate
+) -> Optional[Lesson]:
+    """Обновить занятие (только переданные поля)"""
+    lesson = await get_lesson(db, lesson_id, tutor_id)
+    if not lesson:
+        return None
+
+    update_data = lesson_update.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(lesson, field, value)
+
+    await db.commit()
+    await db.refresh(lesson)
+    return lesson
+
+
+async def delete_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> bool:
+    """Удалить занятие"""
+    lesson = await get_lesson(db, lesson_id, tutor_id)
+    if not lesson:
+        return False
+
+    await db.delete(lesson)
+    await db.commit()
+    return True
+
+
+async def cancel_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Optional[Lesson]:
+    """Отменить занятие"""
+    lesson = await get_lesson(db, lesson_id, tutor_id)
+    if not lesson:
+        return None
+
+    lesson.is_cancelled = True
+    await db.commit()
+    await db.refresh(lesson)
+    return lesson
+
+
+async def pay_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Optional[Lesson]:
+    """Отметить занятие как оплаченное"""
+    lesson = await get_lesson(db, lesson_id, tutor_id)
+    if not lesson:
+        return None
+
+    lesson.is_paid = True
+    await db.commit()
+    await db.refresh(lesson)
+    return lesson
+
+
+async def get_lessons_statistics(
+        db: AsyncSession,
+        tutor_id: int,
+        period: Optional[str] = None,
+        date: Optional[datetime] = None,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None
+) -> dict:
+    """Получить статистику по занятиям"""
+
+    conditions = [Lesson.tutor_id == tutor_id]
+
+    # Фильтры по датам
+    if period:
+        current_date = date or datetime.now()
+        date_range = get_date_range(period, current_date)
+        if date_range:
+            start, end = date_range
+            conditions.append(Lesson.start_time >= start)
+            conditions.append(Lesson.start_time < end)
+    elif start_date and end_date:
+        conditions.append(Lesson.start_time >= start_date)
+        conditions.append(Lesson.start_time < end_date)
+
+    # Общее количество
+    total_result = await db.execute(
+        select(func.count(Lesson.id)).where(and_(*conditions))
+    )
+    total_lessons = total_result.scalar() or 0
+
+    # Отмененные
+    cancelled_result = await db.execute(
+        select(func.count(Lesson.id)).where(
+            and_(*conditions, Lesson.is_cancelled == True)
+        )
+    )
+    cancelled_lessons = cancelled_result.scalar() or 0
+
+    # Оплаченные
+    paid_result = await db.execute(
+        select(func.count(Lesson.id)).where(
+            and_(*conditions, Lesson.is_paid == True, Lesson.is_cancelled == False)
+        )
+    )
+    paid_lessons = paid_result.scalar() or 0
+
+    # Неоплаченные
+    unpaid_result = await db.execute(
+        select(func.count(Lesson.id)).where(
+            and_(*conditions, Lesson.is_paid == False, Lesson.is_cancelled == False)
+        )
+    )
+    unpaid_lessons = unpaid_result.scalar() or 0
+
+    # Доход
+    income_result = await db.execute(
+        select(func.sum(Lesson.price)).where(
+            and_(*conditions, Lesson.is_paid == True, Lesson.is_cancelled == False)
+        )
+    )
+    total_income = float(income_result.scalar() or 0)
+
+    # Долги
+    debt_result = await db.execute(
+        select(func.sum(Lesson.price)).where(
+            and_(*conditions, Lesson.is_paid == False, Lesson.is_cancelled == False)
+        )
+    )
+    total_debt = float(debt_result.scalar() or 0)
+
+    return {
+        "total_lessons": total_lessons,
+        "cancelled_lessons": cancelled_lessons,
+        "paid_lessons": paid_lessons,
+        "unpaid_lessons": unpaid_lessons,
+        "total_income": total_income,
+        "total_debt": total_debt
+    }
