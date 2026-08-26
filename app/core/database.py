@@ -1,33 +1,16 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from app.core.config import settings
 
-# Создаем движок SQLAlchemy
-engine = create_engine(
-    settings.DATABASE_URL,
-    pool_pre_ping=True,  # Проверка соединения перед использованием
-    echo=False  # Логирование SQL запросов (включить для отладки)
-)
+engine = create_async_engine(settings.DATABASE_URL, echo=True)
+async_session = async_sessionmaker(engine, expire_on_commit=False)
 
-# Создаем фабрику сессий
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
 
 # Базовый класс для моделей
 class Base(DeclarativeBase):
     pass
 
-
 # Функция для получения сессии БД (для Dependency Injection)
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-# Создаем все таблицы
-#Base.metadata.create_all(bind=engine)
+async def get_db():
+    async with async_session() as session:
+        yield session

@@ -1,14 +1,15 @@
-# FastAPI framework (обновленные версии для Python 3.13)
+# FastAPI framework (обновленные)
 fastapi==0.115.6
 uvicorn[standard]==0.32.1
 
 # Database
-sqlalchemy==2.0.36
-psycopg2-binary==2.9.10
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0
 
-# Data validation (поддержка Python 3.13)
+# Data validation
 pydantic==2.10.4
 pydantic-settings==2.7.0
+email-validator==2.2.0
 
 # Security
 python-jose[cryptography]==3.3.0
@@ -20,4 +21,3 @@ alembic==1.14.0
 
 # Additional utilities
 python-dotenv==1.0.1
-email-validator==2.2.0
