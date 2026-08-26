@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings
-from typing import Optional
+from typing import Optional, List
 
 
 class Settings(BaseSettings):
@@ -16,8 +16,16 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
+    # CORS - адреса фронтенда, которым разрешено обращаться к API
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:5173",  # React (Vite)
+        "http://localhost:3000",  # React (Create React App)
+        "http://localhost:8080",  # Другой порт
+    ]
+
     # Настройки Telegram
     TELEGRAM_BOT_TOKEN: Optional[str] = None
+
 
     class Config:
         env_file = ".env"
