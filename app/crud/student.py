@@ -49,7 +49,8 @@ async def create_student(db: AsyncSession, student_data: StudentCreate, tutor_id
         first_name=student_data.first_name,
         last_name=student_data.last_name,
         info=student_data.info,
-        groups=student_data.groups
+        groups=student_data.groups,
+        color=student_data.color
     )
     db.add(student)
     await db.commit()

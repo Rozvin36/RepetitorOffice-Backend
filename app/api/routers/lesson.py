@@ -110,12 +110,18 @@ async def update_lesson(
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_lesson(
     lesson_id: int,
+    delete_mode: str = Query("single", pattern="^(single|all_student|future_weekday|future_weekday_time)$"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     """Удалить занятие"""
-    deleted = await crud_lesson.delete_lesson(db, lesson_id, current_user.id)
-    if not deleted:
+    deleted_count = await crud_lesson.delete_lesson(
+        db=db,
+        lesson_id=lesson_id,
+        tutor_id=current_user.id,
+        delete_mode=delete_mode
+    )
+    if deleted_count == 0:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lesson not found"

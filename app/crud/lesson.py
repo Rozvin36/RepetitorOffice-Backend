@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, Time
 from typing import Optional, Sequence
 from datetime import datetime, timedelta
 from app.models.lesson import Lesson
@@ -132,15 +132,70 @@ async def update_lesson(
     return lesson
 
 
-async def delete_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> bool:
-    """Удалить занятие"""
+async def delete_lesson(
+        db: AsyncSession,
+        lesson_id: int,
+        tutor_id: int,
+        delete_mode: str = "single"
+) -> int:
+    """Удалить занятие с разными режимами. Возвращает количество удаленных."""
+
+    # Получаем исходное занятие
     lesson = await get_lesson(db, lesson_id, tutor_id)
     if not lesson:
-        return False
+        return 0
 
-    await db.delete(lesson)
+    if delete_mode == "single":
+        # Только это занятие
+        await db.delete(lesson)
+        await db.commit()
+        return 1
+
+    # Базовые условия для всех режимов
+    conditions = [
+        Lesson.tutor_id == tutor_id,
+        Lesson.student_id == lesson.student_id,
+        Lesson.start_time >= lesson.start_time  # начиная с текущего
+    ]
+
+    if delete_mode == "all_student":
+        # Все занятия этого ученика (не только будущие)
+        conditions = [
+            Lesson.tutor_id == tutor_id,
+            Lesson.student_id == lesson.student_id
+        ]
+
+    elif delete_mode == "future_weekday":
+        # Только в этот день недели
+        target_weekday = lesson.start_time.weekday()  # 0=пн, 6=вс
+        # PostgreSQL: 0=воскресенье, 1=понедельник, ..., 6=суббота
+        pg_weekday = (target_weekday + 1) % 7
+        conditions.append(func.extract('dow', Lesson.start_time) == pg_weekday)
+
+    elif delete_mode == "future_weekday_time":
+        # В этот день недели и в это же время
+        target_weekday = lesson.start_time.weekday()
+        pg_weekday = (target_weekday + 1) % 7
+        target_time = lesson.start_time.time()
+
+        conditions.append(func.extract('dow', Lesson.start_time) == pg_weekday)
+        conditions.append(func.cast(Lesson.start_time, Time) == target_time)
+
+    else:
+        return 0
+
+    # Выполняем запрос
+    result = await db.execute(
+        select(Lesson).where(and_(*conditions))
+    )
+    lessons = result.scalars().all()
+
+    # Удаляем все найденные
+    for l in lessons:
+        await db.delete(l)
+
     await db.commit()
-    return True
+    return len(lessons)
 
 
 async def cancel_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Optional[Lesson]:

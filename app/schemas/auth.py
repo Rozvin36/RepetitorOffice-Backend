@@ -1,3 +1,5 @@
+from typing import Optional
+
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
@@ -36,6 +38,7 @@ class UserResponse(BaseModel):
     email: str
     first_name: str
     last_name: str
+    group_colors: Optional[dict] = None
     is_active: bool
 
     class Config:

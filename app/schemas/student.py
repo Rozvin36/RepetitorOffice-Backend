@@ -9,6 +9,7 @@ class StudentCreate(BaseModel):
     last_name: str = Field(min_length=1, max_length=100)
     info: Optional[str] = Field(None, max_length=600)
     groups: List[str] = Field(default_factory=list)
+    color: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
 
     @field_validator('first_name', 'last_name')
     @classmethod
@@ -43,6 +44,7 @@ class StudentUpdate(BaseModel):
     last_name: Optional[str] = Field(None, min_length=1, max_length=100)
     info: Optional[str] = Field(None, max_length=600)
     groups: Optional[List[str]] = None
+    color: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     is_active: Optional[bool] = None
 
     @field_validator('first_name', 'last_name')
@@ -83,6 +85,7 @@ class StudentResponse(BaseModel):
     last_name: str
     info: Optional[str]
     groups: List[str]
+    color: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     is_active: bool
     created_at: datetime
     updated_at: Optional[datetime]

@@ -16,6 +16,7 @@ class Student(Base):
     last_name = Column(String(100), nullable=False)
     info = Column(String(600), nullable=True)
     groups = Column(ARRAY(String(100)), default=list, nullable=False, server_default='{}')
+    color = Column(String(7), nullable=True)  # HEX: "#FF5733"
 
     is_active = Column(Boolean, default=True, nullable=False)
 
