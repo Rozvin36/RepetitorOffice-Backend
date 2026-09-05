@@ -86,6 +86,7 @@ class StudentResponse(BaseModel):
     info: Optional[str]
     groups: List[str]
     color: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
+    balance: float = 0.0
     is_active: bool
     created_at: datetime
     updated_at: Optional[datetime]
@@ -101,6 +102,7 @@ class StudentStatistics(BaseModel):
     unpaid_lessons: int
     total_paid: float
     total_debt: float
+    future_income: float
 
 
 class StudentStatisticsWithName(StudentStatistics):

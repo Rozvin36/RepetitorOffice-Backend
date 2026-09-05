@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, DateTime
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, DateTime, Float
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -18,6 +18,7 @@ class Student(Base):
     groups = Column(ARRAY(String(100)), default=list, nullable=False, server_default='{}')
     color = Column(String(7), nullable=True)  # HEX: "#FF5733"
 
+    balance = Column(Float, default=0.0, nullable=False, server_default='0')
     is_active = Column(Boolean, default=True, nullable=False)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

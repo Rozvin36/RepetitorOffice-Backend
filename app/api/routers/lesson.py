@@ -71,7 +71,13 @@ async def create_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Создать занятие"""
-    return await crud_lesson.create_lesson(db, lesson_data, current_user.id)
+    lesson = await crud_lesson.create_lesson(db, lesson_data, current_user.id)
+    if not lesson:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found"
+        )
+    return lesson
 
 
 @router.get("/{lesson_id}", response_model=LessonResponse)

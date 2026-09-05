@@ -1,8 +1,12 @@
+from datetime import datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_
 from typing import List, Optional
+
 from app.models.student import Student
 from app.models.lesson import Lesson
+
 from app.schemas.student import StudentCreate, StudentUpdate
 
 
@@ -150,7 +154,7 @@ async def get_student_statistics(db: AsyncSession, student_id: int, tutor_id: in
     )
     paid_lessons = paid_result.scalar() or 0
 
-    # Неоплаченные занятия (без отмененных)
+    # Неоплаченные занятия (все, без отмененных)
     unpaid_result = await db.execute(
         select(func.count(Lesson.id)).where(
             and_(
@@ -176,18 +180,33 @@ async def get_student_statistics(db: AsyncSession, student_id: int, tutor_id: in
     )
     total_paid = float(total_paid_result.scalar() or 0)
 
-    # Сумма долгов
+    # Долг (прошедшие неоплаченные)
     total_debt_result = await db.execute(
         select(func.sum(Lesson.price)).where(
             and_(
                 Lesson.student_id == student_id,
                 Lesson.tutor_id == tutor_id,
                 Lesson.is_paid == False,
-                Lesson.is_cancelled == False
+                Lesson.is_cancelled == False,
+                Lesson.start_time < datetime.now()
             )
         )
     )
     total_debt = float(total_debt_result.scalar() or 0)
+
+    # Будущие поступления (будущие неоплаченные)
+    future_income_result = await db.execute(
+        select(func.sum(Lesson.price)).where(
+            and_(
+                Lesson.student_id == student_id,
+                Lesson.tutor_id == tutor_id,
+                Lesson.is_paid == False,
+                Lesson.is_cancelled == False,
+                Lesson.start_time >= datetime.now()
+            )
+        )
+    )
+    future_income = float(future_income_result.scalar() or 0)
 
     return {
         "student_id": student_id,
@@ -195,7 +214,8 @@ async def get_student_statistics(db: AsyncSession, student_id: int, tutor_id: in
         "paid_lessons": paid_lessons,
         "unpaid_lessons": unpaid_lessons,
         "total_paid": total_paid,
-        "total_debt": total_debt
+        "total_debt": total_debt,
+        "future_income": future_income
     }
 
 

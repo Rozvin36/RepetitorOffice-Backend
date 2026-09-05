@@ -2,7 +2,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, Time
 from typing import Optional, Sequence
 from datetime import datetime, timedelta
+
 from app.models.lesson import Lesson
+
+from app.crud.student import get_student
+from app.crud.group import get_groups
+
 from app.schemas.lesson import LessonCreate, LessonUpdate
 
 
@@ -54,6 +59,26 @@ async def get_lessons(
         limit: int = 100
 ) -> Sequence[Lesson]:
     """Получить занятия с фильтрами"""
+    from app.crud.finance import auto_pay_overdue_lessons
+    # Автосписание долгов для учеников с балансом
+    if student_id:
+        # Для конкретного ученика
+        await auto_pay_overdue_lessons(db, student_id, tutor_id)
+    else:
+        # Для всех учеников с просроченными долгами
+        students_result = await db.execute(
+            select(Lesson.student_id).where(
+                and_(
+                    Lesson.tutor_id == tutor_id,
+                    Lesson.is_paid == False,
+                    Lesson.is_cancelled == False,
+                    Lesson.start_time < datetime.now()
+                )
+            ).distinct()
+        )
+        for (sid,) in students_result.all():
+            if sid:
+                await auto_pay_overdue_lessons(db, sid, tutor_id)
 
     conditions = [Lesson.tutor_id == tutor_id]
 
@@ -94,6 +119,17 @@ async def get_lessons(
 
 async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: int) -> Lesson:
     """Создать занятие"""
+    # Если занятие для ученика - проверяем, что он принадлежит репетитору
+    if lesson_data.student_id:
+        student = await get_student(db, lesson_data.student_id, tutor_id)
+        if not student:
+            return None  # Ученик не найден или не принадлежит репетитору
+
+    if lesson_data.group_name:
+        groups = await get_groups(db, tutor_id)
+        if lesson_data.group_name not in groups:
+            return None
+
     lesson = Lesson(
         tutor_id=tutor_id,
         student_id=lesson_data.student_id,
@@ -122,6 +158,12 @@ async def update_lesson(
     lesson = await get_lesson(db, lesson_id, tutor_id)
     if not lesson:
         return None
+
+    # Проверяем принадлежность
+    if lesson_update.student_id:
+        student = await get_student(db, lesson_update.student_id, tutor_id)
+        if not student:
+            return None
 
     update_data = lesson_update.model_dump(exclude_unset=True)
     for field, value in update_data.items():

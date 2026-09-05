@@ -1,22 +1,180 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from typing import List
+from typing import List, Optional
+
+from sqlalchemy.orm.attributes import flag_modified
+
+from app.crud.student import get_student
+from app.crud.user import get_user_by_id
 from app.models.student import Student
 
 
-async def get_groups(db: AsyncSession, tutor_id: int) -> List[str]:
-    """Получить все уникальные группы репетитора"""
+async def create_group(db: AsyncSession, tutor_id: int, name: str, color: Optional[str] = None) -> dict:
+    """Создать пустую группу"""
+    user = await get_user_by_id(db, tutor_id)
+    if not user:
+        return None
+
+    colors = user.group_colors or {}
+
+    # Проверяем, что группа не существует
+    if name in colors:
+        return None
+
+    colors[name] = color or "#000000"
+    user.group_colors = colors
+
+    flag_modified(user, "group_colors")
+
+    await db.commit()
+    await db.refresh(user)
+
+    return {"name": name, "color": colors[name], "students_count": 0}
+
+
+async def add_student_to_group(db: AsyncSession, tutor_id: int, student_id: int, group_name: str) -> bool:
+    """Добавление ученика в группу"""
+    # Проверяем, что группа существует
+    user = await get_user_by_id(db, tutor_id)
+    if not user or group_name not in (user.group_colors or {}):
+        return False
+
+    # Проверяем, что ученик принадлежит репетитору
+    student = await get_student(db, student_id, tutor_id)
+    if not student:
+        return False
+
+    groups = student.groups or []
+    if group_name not in groups:
+        groups.append(group_name)
+        student.groups = groups
+        await db.commit()
+        await db.refresh(student)
+
+    return True
+
+
+async def remove_student_from_group(db: AsyncSession, tutor_id: int, student_id: int, group_name: str) -> bool:
+    """Убрать ученика из группы"""
+    student = await get_student(db, student_id, tutor_id)
+    if not student:
+        return False
+
+    groups = student.groups or []
+    if group_name in groups:
+        student.groups = [g for g in groups if g != group_name]
+        await db.commit()
+        await db.refresh(student)
+        return True
+
+    return False
+
+
+async def get_groups(db: AsyncSession, tutor_id: int) -> List[dict]:
+    """Получить все группы с количеством учеников"""
+    user = await get_user_by_id(db, tutor_id)
+    if not user:
+        return []
+
+    colors = user.group_colors or {}
+
+    # Считаем учеников в каждой группе
     result = await db.execute(
         select(Student.groups).where(Student.tutor_id == tutor_id)
     )
     all_groups = result.scalars().all()
 
-    unique_groups = set()
+    groups_count = {}
     for groups_list in all_groups:
         if groups_list:
-            unique_groups.update(groups_list)
+            for group in groups_list:
+                groups_count[group] = groups_count.get(group, 0) + 1
 
-    return sorted(unique_groups)
+    # Формируем ответ
+    groups = []
+    for name, color in colors.items():
+        groups.append({
+            "name": name,
+            "color": color,
+            "students_count": groups_count.get(name, 0)
+        })
+
+    return groups
+
+
+async def update_group(
+        db: AsyncSession,
+        tutor_id: int,
+        old_name: str,
+        new_name: Optional[str] = None,
+        color: Optional[str] = None
+) -> dict:
+    """Обновить группу (переименовать или сменить цвет)"""
+    user = await get_user_by_id(db, tutor_id)
+    if not user:
+        return None
+
+    colors = user.group_colors or {}
+
+    if old_name not in colors:
+        return None
+
+    # Переименование
+    if new_name and new_name != old_name:
+        if new_name in colors:
+            return None  # Новое имя занято
+
+        colors[new_name] = colors.pop(old_name)
+
+        # Обновляем у учеников
+        result = await db.execute(
+            select(Student).where(Student.tutor_id == tutor_id)
+        )
+        students = result.scalars().all()
+        for student in students:
+            if old_name in (student.groups or []):
+                student.groups = [new_name if g == old_name else g for g in student.groups]
+
+    # Обновляем цвет
+    if color:
+        target_name = new_name or old_name
+        colors[target_name] = color
+
+    user.group_colors = colors
+    flag_modified(user, "group_colors")
+
+    await db.commit()
+    await db.refresh(user)
+
+    return {"name": new_name or old_name, "color": colors.get(new_name or old_name)}
+
+
+async def delete_group(db: AsyncSession, tutor_id: int, name: str) -> bool:
+    """Удалить группу (ученики остаются)"""
+    user = await get_user_by_id(db, tutor_id)
+    if not user:
+        return False
+
+    colors = user.group_colors or {}
+
+    if name not in colors:
+        return False
+
+    del colors[name]
+    user.group_colors = colors
+    flag_modified(user, "group_colors")
+
+    # Убираем группу у учеников
+    result = await db.execute(
+        select(Student).where(Student.tutor_id == tutor_id)
+    )
+    students = result.scalars().all()
+    for student in students:
+        if name in (student.groups or []):
+            student.groups = [g for g in student.groups if g != name]
+
+    await db.commit()
+    return True
 
 
 async def get_students_by_group(db: AsyncSession, tutor_id: int, group_name: str) -> List[Student]:
@@ -28,3 +186,28 @@ async def get_students_by_group(db: AsyncSession, tutor_id: int, group_name: str
         )
     )
     return result.scalars().all()
+
+
+async def set_group_color(db: AsyncSession, tutor_id: int, group_name: str, color: str) -> dict | None:
+    """Установить цвет группы"""
+    user = await get_user_by_id(db, tutor_id)
+    if not user:
+        return None
+
+    colors = user.group_colors or {}
+    colors[group_name] = color
+    user.group_colors = colors
+
+    flag_modified(user, "group_colors")
+
+    await db.commit()
+    await db.refresh(user)
+    return colors
+
+
+async def get_group_colors(db: AsyncSession, tutor_id: int) -> dict:
+    """Получить цвета групп"""
+    user = await get_user_by_id(db, tutor_id)
+    if not user:
+        return {}
+    return user.group_colors or {}
