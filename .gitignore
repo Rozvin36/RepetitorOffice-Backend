@@ -1,2 +1,54 @@
-.env
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
 .venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Alembic - НЕ игнорировать миграции!
+# alembic/versions/*.py - это важно, они должны быть в git
+# Игнорировать только:
+alembic.ini.local
+
+# База данных
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment
+.env
+.env.local
+.env.production
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Логи
+*.log
+logs/
+
+# Docker
+docker-compose.override.yml
+
+# Тесты
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node (если есть фронтенд)
+node_modules/
+dist/
+build/
