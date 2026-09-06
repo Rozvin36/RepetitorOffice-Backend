@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.api.routers import auth, student, group, lesson, finance
+from app.core.rate_limiter import RateLimitMiddleware
 
 
 @asynccontextmanager
@@ -36,6 +37,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RateLimitMiddleware)
 
 # Роуты
 app.include_router(auth.router, prefix=settings.API_V1_STR)
@@ -43,10 +45,3 @@ app.include_router(student.router, prefix=settings.API_V1_STR)
 app.include_router(lesson.router, prefix=settings.API_V1_STR)
 app.include_router(group.router, prefix=settings.API_V1_STR)
 app.include_router(finance.router, prefix=settings.API_V1_STR)
-
-'''
-Будущий листинг
-@app.get("/")
-async def root():
-    return {"message": "Репетитор.Центр API"}
-'''

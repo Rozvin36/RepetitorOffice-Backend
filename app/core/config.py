@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     # Настройки БД
     DATABASE_URL: str = "postgresql+asyncpg://repetitor:repetitor_password@localhost:5432/repetitor_db"
 
+    # Redis
+    REDIS_URL: str = "redis://localhost:6379"
+
     # Секретный ключ для JWT
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
@@ -27,9 +30,4 @@ class Settings(BaseSettings):
         env_file = ".env"
         case_sensitive = True
 
-    '''@property
-    def cors_origins_list(self) -> list[str]:
-        """Преобразует строку в список для FastAPI"""
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
-'''
 settings = Settings()

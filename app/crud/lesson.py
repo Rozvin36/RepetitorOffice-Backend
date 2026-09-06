@@ -11,6 +11,46 @@ from app.crud.group import get_groups
 from app.schemas.lesson import LessonCreate, LessonUpdate
 
 
+async def check_lesson_overlap(
+        db: AsyncSession,
+        tutor_id: int,
+        student_id: Optional[int] = None,
+        group_name: Optional[str] = None,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None,
+        exclude_lesson_id: Optional[int] = None
+) -> bool:
+    """Проверяет пересечение занятий. True - есть пересечение."""
+
+    if not start_time:
+        return False
+
+    # Если нет end_time - считаем занятие длится 1 час
+    if not end_time:
+        end_time = start_time + timedelta(hours=1)
+
+    conditions = [
+        Lesson.tutor_id == tutor_id,
+        Lesson.is_cancelled == False,
+        Lesson.start_time < end_time,
+        func.coalesce(Lesson.end_time, Lesson.start_time + timedelta(hours=1)) > start_time
+    ]
+
+    # Проверяем для ученика или группы
+    if student_id:
+        conditions.append(Lesson.student_id == student_id)
+    elif group_name:
+        conditions.append(Lesson.group_name == group_name)
+
+    # Исключаем текущее занятие при обновлении
+    if exclude_lesson_id:
+        conditions.append(Lesson.id != exclude_lesson_id)
+
+    result = await db.execute(
+        select(Lesson.id).where(and_(*conditions))
+    )
+    return result.scalar_one_or_none() is not None
+
 def get_date_range(period: str, date: datetime) -> Optional[tuple[datetime, datetime]]:
     """Вычисляет диапазон дат для периода. Возвращает None для неизвестного периода."""
     if period == "day":
@@ -117,18 +157,30 @@ async def get_lessons(
     return result.scalars().all()
 
 
-async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: int) -> Lesson:
+async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: int) -> Lesson | None:
     """Создать занятие"""
     # Если занятие для ученика - проверяем, что он принадлежит репетитору
     if lesson_data.student_id:
         student = await get_student(db, lesson_data.student_id, tutor_id)
         if not student:
-            return None  # Ученик не найден или не принадлежит репетитору
+            return None
 
+    # Если занятие для группы - проверяем, что она принадлежит репетитору
     if lesson_data.group_name:
         groups = await get_groups(db, tutor_id)
         if lesson_data.group_name not in groups:
             return None
+
+    has_overlap = await check_lesson_overlap(
+        db=db,
+        tutor_id=tutor_id,
+        student_id=lesson_data.student_id,
+        group_name=lesson_data.group_name,
+        start_time=lesson_data.start_time,
+        end_time=lesson_data.end_time
+    )
+    if has_overlap:
+        return None
 
     lesson = Lesson(
         tutor_id=tutor_id,
@@ -164,6 +216,18 @@ async def update_lesson(
         student = await get_student(db, lesson_update.student_id, tutor_id)
         if not student:
             return None
+
+    has_overlap = await check_lesson_overlap(
+        db=db,
+        tutor_id=tutor_id,
+        student_id=lesson_update.student_id,
+        group_name=lesson_update.group_name,
+        start_time=lesson_update.start_time,
+        end_time=lesson_update.end_time,
+        exclude_lesson_id = lesson_id
+    )
+    if has_overlap:
+        return None
 
     update_data = lesson_update.model_dump(exclude_unset=True)
     for field, value in update_data.items():
