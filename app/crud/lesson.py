@@ -406,3 +406,35 @@ async def get_lessons_statistics(
         "total_income": total_income,
         "total_debt": total_debt
     }
+
+
+async def create_lessons_batch(
+        db: AsyncSession,
+        lessons_data: list[LessonCreate],
+        tutor_id: int
+) -> list[Lesson]:
+    """Создать несколько занятий"""
+    created_lessons = []
+
+    for lesson_data in lessons_data:
+        lesson = await create_lesson(db, lesson_data, tutor_id)
+        if lesson:
+            created_lessons.append(lesson)
+
+    return created_lessons
+
+
+async def delete_lessons_batch(
+        db: AsyncSession,
+        lesson_ids: list[int],
+        tutor_id: int,
+        delete_mode: str = "single"
+) -> int:
+    """Удалить несколько занятий. Возвращает количество удаленных."""
+    deleted_count = 0
+
+    for lesson_id in lesson_ids:
+        count = await delete_lesson(db, lesson_id, tutor_id, delete_mode)
+        deleted_count += count
+
+    return deleted_count

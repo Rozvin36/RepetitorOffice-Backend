@@ -5,7 +5,8 @@ from datetime import datetime
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
 from app.models.user import User
-from app.schemas.lesson import LessonCreate, LessonUpdate, LessonResponse, LessonStatistics
+from app.schemas.lesson import LessonCreate, LessonUpdate, LessonResponse, LessonStatistics, LessonBatchCreate, \
+    LessonBatchDelete
 
 from app.crud import lesson as crud_lesson
 
@@ -165,3 +166,34 @@ async def pay_lesson(
             detail="Lesson not found"
         )
     return lesson
+
+@router.post("/batch", response_model=List[LessonResponse], status_code=201)
+async def create_lessons_batch(
+    batch_data: LessonBatchCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Создать несколько занятий"""
+    lessons = await crud_lesson.create_lessons_batch(
+        db=db,
+        lessons_data=batch_data.lessons,
+        tutor_id=current_user.id
+    )
+    return lessons
+
+@router.delete("/batch", status_code=204)
+async def delete_lessons_batch(
+    batch_data: LessonBatchDelete,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Удалить несколько занятий"""
+    deleted = await crud_lesson.delete_lessons_batch(
+        db=db,
+        lesson_ids=batch_data.lesson_ids,
+        tutor_id=current_user.id,
+        delete_mode=batch_data.delete_mode
+    )
+    if deleted == 0:
+        raise HTTPException(404, "Lessons not found")
+    return None

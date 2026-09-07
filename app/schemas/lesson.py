@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 
 
@@ -128,3 +128,14 @@ class LessonStatistics(BaseModel):
     unpaid_lessons: int
     total_income: float
     total_debt: float
+
+
+class LessonBatchCreate(BaseModel):
+    """Создание нескольких занятий"""
+    lessons: List[LessonCreate]
+
+# schemas/lesson.py
+class LessonBatchDelete(BaseModel):
+    """Удаление нескольких занятий"""
+    lesson_ids: List[int]
+    delete_mode: str = "single"  # single, all_student, future_weekday, future_weekday_time

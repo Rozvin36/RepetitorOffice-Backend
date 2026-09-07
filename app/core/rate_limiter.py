@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from .redis_client import r
 
@@ -17,8 +18,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         current = await r.incr(key)
         if current == 1:
             await r.expire(key, 1)  # 1 секунда
-        if current > 2:
-            raise HTTPException(status_code=429, detail="Too many requests")
+        if current > 8:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests"}
+            )
 
         response = await call_next(request)
         return response
