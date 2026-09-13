@@ -3,9 +3,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, engine
-from app.api.routers import auth, student, group, lesson, finance
+from app.api.routers import auth, student, group, lesson, finance, exam, stats
 from app.core.rate_limiter import RateLimitMiddleware
+import logging
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -45,3 +50,5 @@ app.include_router(student.router, prefix=settings.API_V1_STR)
 app.include_router(lesson.router, prefix=settings.API_V1_STR)
 app.include_router(group.router, prefix=settings.API_V1_STR)
 app.include_router(finance.router, prefix=settings.API_V1_STR)
+app.include_router(exam.router, prefix=settings.API_V1_STR)
+app.include_router(stats.router, prefix=settings.API_V1_STR)

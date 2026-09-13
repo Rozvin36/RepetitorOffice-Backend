@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 from datetime import datetime
@@ -11,7 +12,7 @@ from app.schemas.lesson import LessonCreate, LessonUpdate, LessonResponse, Lesso
 from app.crud import lesson as crud_lesson
 
 router = APIRouter(prefix="/lessons", tags=["lessons"])
-
+logger = logging.getLogger(__name__)
 
 @router.get("/statistics", response_model=LessonStatistics)
 async def get_lessons_statistics(
@@ -105,14 +106,36 @@ async def update_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Обновить занятие"""
+    logger.info(
+        f"PUT /lessons/{lesson_id} by user {current_user.id}, data: {lesson_update.model_dump(exclude_unset=True)}"
+    )
+
     lesson = await crud_lesson.update_lesson(db, lesson_id, current_user.id, lesson_update)
     if not lesson:
+        logger.warning(f"Lesson {lesson_id} not found for user {current_user.id}")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lesson not found"
         )
+    logger.info(f"Lesson {lesson_id} updated successfully")
     return lesson
 
+@router.delete("/batch", status_code=204)
+async def delete_lessons_batch(
+    batch_data: LessonBatchDelete,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Удалить несколько занятий"""
+    deleted = await crud_lesson.delete_lessons_batch(
+        db=db,
+        lesson_ids=batch_data.lesson_ids,
+        tutor_id=current_user.id,
+        delete_mode=batch_data.delete_mode
+    )
+    if deleted == 0:
+        raise HTTPException(404, "Lessons not found")
+    return None
 
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_lesson(
@@ -181,19 +204,3 @@ async def create_lessons_batch(
     )
     return lessons
 
-@router.delete("/batch", status_code=204)
-async def delete_lessons_batch(
-    batch_data: LessonBatchDelete,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Удалить несколько занятий"""
-    deleted = await crud_lesson.delete_lessons_batch(
-        db=db,
-        lesson_ids=batch_data.lesson_ids,
-        tutor_id=current_user.id,
-        delete_mode=batch_data.delete_mode
-    )
-    if deleted == 0:
-        raise HTTPException(404, "Lessons not found")
-    return None

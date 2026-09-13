@@ -26,3 +26,4 @@ class Student(Base):
 
     tutor = relationship("User", back_populates="students")
     lessons = relationship("Lesson", back_populates="student", cascade="all, delete-orphan")
+    exams = relationship("Exam", back_populates="student", cascade="all, delete-orphan")

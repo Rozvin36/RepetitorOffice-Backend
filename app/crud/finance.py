@@ -220,10 +220,8 @@ async def update_balance(db: AsyncSession, student_id: int, tutor_id: int, amoun
     auto_paid_lessons = []
     if amount > 0:
         auto_paid_lessons = await auto_pay_overdue_lessons(db, student_id, tutor_id)
-        await db.refresh(student)
-    else:
-        await db.commit()
-        await db.refresh(student)
+    await db.commit()
+    await db.refresh(student)
 
     return {
         "student_id": student.id,

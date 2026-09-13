@@ -5,6 +5,7 @@ from starlette.responses import JSONResponse
 
 from .redis_client import r
 
+LIMIT_BY_SECOND = 12
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -18,7 +19,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         current = await r.incr(key)
         if current == 1:
             await r.expire(key, 1)  # 1 секунда
-        if current > 8:
+        if current > LIMIT_BY_SECOND:
             return JSONResponse(
                 status_code=429,
                 content={"detail": "Too many requests"}

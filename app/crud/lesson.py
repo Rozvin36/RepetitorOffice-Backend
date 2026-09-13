@@ -192,7 +192,8 @@ async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: i
         topic=lesson_data.topic,
         homework=lesson_data.homework,
         score=lesson_data.score,
-        price=lesson_data.price
+        price=lesson_data.price,
+        homework_progress=lesson_data.homework_progress or {},
     )
     db.add(lesson)
     await db.commit()
