@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core.exceptions import GroupNameConflictError, GroupNotFoundError, StudentNotFoundError
 from app.crud.student import get_student
 from app.crud.user import get_user_by_id
 from app.models.student import Student
@@ -12,14 +13,11 @@ from app.models.student import Student
 async def create_group(db: AsyncSession, tutor_id: int, name: str, color: Optional[str] = None) -> dict:
     """Создать пустую группу"""
     user = await get_user_by_id(db, tutor_id)
-    if not user:
-        return None
 
     colors = user.group_colors or {}
-
     # Проверяем, что группа не существует
     if name in colors:
-        return None
+        raise GroupNameConflictError()
 
     colors[name] = color or "#000000"
     user.group_colors = colors
@@ -32,17 +30,17 @@ async def create_group(db: AsyncSession, tutor_id: int, name: str, color: Option
     return {"name": name, "color": colors[name], "students_count": 0}
 
 
-async def add_student_to_group(db: AsyncSession, tutor_id: int, student_id: int, group_name: str) -> bool:
+async def add_student_to_group(db: AsyncSession, tutor_id: int, student_id: int, group_name: str) -> None:
     """Добавление ученика в группу"""
     # Проверяем, что группа существует
     user = await get_user_by_id(db, tutor_id)
-    if not user or group_name not in (user.group_colors or {}):
-        return False
+    if group_name not in (user.group_colors or {}):
+        raise GroupNotFoundError()
 
     # Проверяем, что ученик принадлежит репетитору
     student = await get_student(db, student_id, tutor_id)
     if not student:
-        return False
+        raise StudentNotFoundError()
 
     groups = student.groups or []
     if group_name not in groups:
@@ -51,30 +49,28 @@ async def add_student_to_group(db: AsyncSession, tutor_id: int, student_id: int,
         await db.commit()
         await db.refresh(student)
 
-    return True
 
 
-async def remove_student_from_group(db: AsyncSession, tutor_id: int, student_id: int, group_name: str) -> bool:
+async def remove_student_from_group(db: AsyncSession, tutor_id: int, student_id: int, group_name: str) -> None:
     """Убрать ученика из группы"""
+    user = await get_user_by_id(db, tutor_id)
+    if group_name not in (user.group_colors or {}):
+        raise GroupNotFoundError()
+
     student = await get_student(db, student_id, tutor_id)
     if not student:
-        return False
+        raise StudentNotFoundError()
 
     groups = student.groups or []
     if group_name in groups:
         student.groups = [g for g in groups if g != group_name]
         await db.commit()
         await db.refresh(student)
-        return True
-
-    return False
 
 
 async def get_groups(db: AsyncSession, tutor_id: int) -> List[dict]:
     """Получить все группы с количеством учеников"""
     user = await get_user_by_id(db, tutor_id)
-    if not user:
-        return []
 
     colors = user.group_colors or {}
 
@@ -111,18 +107,15 @@ async def update_group(
 ) -> dict:
     """Обновить группу (переименовать или сменить цвет)"""
     user = await get_user_by_id(db, tutor_id)
-    if not user:
-        return None
 
     colors = user.group_colors or {}
-
     if old_name not in colors:
-        return None
+        raise GroupNotFoundError()
 
     # Переименование
     if new_name and new_name != old_name:
         if new_name in colors:
-            return None  # Новое имя занято
+            raise GroupNameConflictError()  # Новое имя занято
 
         colors[new_name] = colors.pop(old_name)
 
@@ -149,16 +142,13 @@ async def update_group(
     return {"name": new_name or old_name, "color": colors.get(new_name or old_name)}
 
 
-async def delete_group(db: AsyncSession, tutor_id: int, name: str) -> bool:
+async def delete_group(db: AsyncSession, tutor_id: int, name: str) -> None:
     """Удалить группу (ученики остаются)"""
     user = await get_user_by_id(db, tutor_id)
-    if not user:
-        return False
 
     colors = user.group_colors or {}
-
     if name not in colors:
-        return False
+        raise GroupNotFoundError()
 
     del colors[name]
     user.group_colors = colors
@@ -173,12 +163,16 @@ async def delete_group(db: AsyncSession, tutor_id: int, name: str) -> bool:
         if name in (student.groups or []):
             student.groups = [g for g in student.groups if g != name]
 
-    await db.commit()
-    return True
 
 
 async def get_students_by_group(db: AsyncSession, tutor_id: int, group_name: str) -> List[Student]:
     """Получить учеников в конкретной группе"""
+    user = await get_user_by_id(db, tutor_id)
+
+    colors = user.group_colors or {}
+    if group_name not in colors:
+        raise GroupNotFoundError()
+
     result = await db.execute(
         select(Student).where(
             Student.tutor_id == tutor_id,
@@ -188,16 +182,16 @@ async def get_students_by_group(db: AsyncSession, tutor_id: int, group_name: str
     return result.scalars().all()
 
 
-async def set_group_color(db: AsyncSession, tutor_id: int, group_name: str, color: str) -> dict | None:
+async def set_group_color(db: AsyncSession, tutor_id: int, group_name: str, color: str) -> dict:
     """Установить цвет группы"""
     user = await get_user_by_id(db, tutor_id)
-    if not user:
-        return None
 
     colors = user.group_colors or {}
+    if group_name not in colors:
+        raise GroupNotFoundError()
+
     colors[group_name] = color
     user.group_colors = colors
-
     flag_modified(user, "group_colors")
 
     await db.commit()
@@ -208,6 +202,4 @@ async def set_group_color(db: AsyncSession, tutor_id: int, group_name: str, colo
 async def get_group_colors(db: AsyncSession, tutor_id: int) -> dict:
     """Получить цвета групп"""
     user = await get_user_by_id(db, tutor_id)
-    if not user:
-        return {}
     return user.group_colors or {}

@@ -22,7 +22,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if current > LIMIT_BY_SECOND:
             return JSONResponse(
                 status_code=429,
-                content={"detail": "Too many requests"}
+                content={"detail": "Too many requests, try again later"}
             )
 
         response = await call_next(request)

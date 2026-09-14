@@ -79,13 +79,7 @@ async def update_student(
     current_user: User = Depends(get_current_user)
 ):
     """Обновить ученика"""
-    student = await crud_student.update_student(db, student_id, current_user.id, student_update)
-    if not student:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student not found"
-        )
-    return student
+    return await crud_student.update_student(db, student_id, current_user.id, student_update)
 
 
 @router.delete("/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -95,12 +89,7 @@ async def delete_student(
     current_user: User = Depends(get_current_user)
 ):
     """Удалить ученика"""
-    deleted = await crud_student.delete_student(db, student_id, current_user.id)
-    if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student not found"
-        )
+    await crud_student.delete_student(db, student_id, current_user.id)
     return None
 
 

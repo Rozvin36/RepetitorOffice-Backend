@@ -73,13 +73,7 @@ async def create_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Создать занятие"""
-    lesson = await crud_lesson.create_lesson(db, lesson_data, current_user.id)
-    if not lesson:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student not found"
-        )
-    return lesson
+    return await crud_lesson.create_lesson(db, lesson_data, current_user.id)
 
 
 @router.get("/{lesson_id}", response_model=LessonResponse)
@@ -106,19 +100,7 @@ async def update_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Обновить занятие"""
-    logger.info(
-        f"PUT /lessons/{lesson_id} by user {current_user.id}, data: {lesson_update.model_dump(exclude_unset=True)}"
-    )
-
-    lesson = await crud_lesson.update_lesson(db, lesson_id, current_user.id, lesson_update)
-    if not lesson:
-        logger.warning(f"Lesson {lesson_id} not found for user {current_user.id}")
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Lesson not found"
-        )
-    logger.info(f"Lesson {lesson_id} updated successfully")
-    return lesson
+    return await crud_lesson.update_lesson(db, lesson_id, current_user.id, lesson_update)
 
 @router.delete("/batch", status_code=204)
 async def delete_lessons_batch(
@@ -145,17 +127,7 @@ async def delete_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Удалить занятие"""
-    deleted_count = await crud_lesson.delete_lesson(
-        db=db,
-        lesson_id=lesson_id,
-        tutor_id=current_user.id,
-        delete_mode=delete_mode
-    )
-    if deleted_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Lesson not found"
-        )
+    await crud_lesson.delete_lesson(db, lesson_id, current_user.id, delete_mode)
     return None
 
 
@@ -166,13 +138,7 @@ async def cancel_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Отменить занятие"""
-    lesson = await crud_lesson.cancel_lesson(db, lesson_id, current_user.id)
-    if not lesson:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Lesson not found"
-        )
-    return lesson
+    return await crud_lesson.cancel_lesson(db, lesson_id, current_user.id)
 
 
 @router.post("/{lesson_id}/pay", response_model=LessonResponse)
@@ -182,13 +148,8 @@ async def pay_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Отметить занятие как оплаченное"""
-    lesson = await crud_lesson.pay_lesson(db, lesson_id, current_user.id)
-    if not lesson:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Lesson not found"
-        )
-    return lesson
+    return await crud_lesson.pay_lesson(db, lesson_id, current_user.id)
+
 
 @router.post("/batch", response_model=List[LessonResponse], status_code=201)
 async def create_lessons_batch(

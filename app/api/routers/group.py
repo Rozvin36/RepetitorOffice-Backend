@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
@@ -23,13 +23,7 @@ async def create_group(
         current_user: User = Depends(get_current_user)
 ):
     """Создать пустую группу"""
-    group = await crud_group.create_group(db, current_user.id, group_data.name, group_data.color)
-    if not group:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Group already exists"
-        )
-    return group
+    return await crud_group.create_group(db, current_user.id, group_data.name, group_data.color)
 
 
 @router.get("", response_model=GroupListResponse)
@@ -50,19 +44,7 @@ async def update_group(
         current_user: User = Depends(get_current_user)
 ):
     """Обновить группу (переименовать или сменить цвет)"""
-    group = await crud_group.update_group(
-        db,
-        current_user.id,
-        group_name,
-        group_update.name,
-        group_update.color
-    )
-    if not group:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found or name already exists"
-        )
-    return group
+    return await crud_group.update_group(db, current_user.id, group_name, group_update.name, group_update.color)
 
 
 @router.delete("/{group_name}", status_code=status.HTTP_204_NO_CONTENT)
@@ -72,12 +54,7 @@ async def delete_group(
         current_user: User = Depends(get_current_user)
 ):
     """Удалить группу"""
-    deleted = await crud_group.delete_group(db, current_user.id, group_name)
-    if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found"
-        )
+    await crud_group.delete_group(db, current_user.id, group_name)
     return None
 
 
@@ -89,13 +66,6 @@ async def get_students_by_group(
 ):
     """Ученики в группе"""
     students = await crud_group.get_students_by_group(db, current_user.id, group_name)
-
-    if not students:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found or empty"
-        )
-
     return GroupStudentsResponse(
         group_name=group_name,
         students=students,
@@ -111,14 +81,7 @@ async def add_student_to_group(
         current_user: User = Depends(get_current_user)
 ):
     """Добавить ученика в группу"""
-    added = await crud_group.add_student_to_group(
-        db, current_user.id, request.student_id, group_name
-    )
-    if not added:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group or student not found"
-        )
+    await crud_group.add_student_to_group(db, current_user.id, request.student_id, group_name)
     return {"message": "Student added to group"}
 
 
@@ -130,18 +93,11 @@ async def remove_student_from_group(
         current_user: User = Depends(get_current_user)
 ):
     """Убрать ученика из группы"""
-    removed = await crud_group.remove_student_from_group(
-        db, current_user.id, student_id, group_name
-    )
-    if not removed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student not found or not in group"
-        )
+    await crud_group.remove_student_from_group(db, current_user.id, student_id, group_name)
     return {"message": "Student removed from group"}
 
 
-@router.put("/{group_name}/color")
+@router.patch("/{group_name}/color")
 async def set_group_color(
         group_name: str,
         color: str = Query(..., pattern="^#[0-9A-Fa-f]{6}$"),
@@ -150,9 +106,4 @@ async def set_group_color(
 ):
     """Установить цвет группы"""
     colors = await crud_group.set_group_color(db, current_user.id, group_name, color)
-    if not colors:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Group not found"
-        )
     return {"group_colors": colors}

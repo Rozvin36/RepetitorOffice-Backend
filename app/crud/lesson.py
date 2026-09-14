@@ -3,6 +3,8 @@ from sqlalchemy import select, func, and_, Time
 from typing import Optional, Sequence
 from datetime import datetime, timedelta
 
+from app.core.exceptions import LessonConflictError, LessonNotFoundError, ValidationError, StudentNotFoundError, \
+    GroupNotFoundError, AppError
 from app.models.lesson import Lesson
 
 from app.crud.student import get_student
@@ -157,19 +159,20 @@ async def get_lessons(
     return result.scalars().all()
 
 
-async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: int) -> Lesson | None:
+async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: int) -> Lesson:
     """Создать занятие"""
     # Если занятие для ученика - проверяем, что он принадлежит репетитору
     if lesson_data.student_id:
         student = await get_student(db, lesson_data.student_id, tutor_id)
         if not student:
-            return None
+            raise StudentNotFoundError()
 
     # Если занятие для группы - проверяем, что она принадлежит репетитору
     if lesson_data.group_name:
         groups = await get_groups(db, tutor_id)
-        if lesson_data.group_name not in groups:
-            return None
+        group_names = {g["name"] for g in groups}
+        if lesson_data.group_name not in group_names:
+            raise GroupNotFoundError()
 
     has_overlap = await check_lesson_overlap(
         db=db,
@@ -180,7 +183,7 @@ async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: i
         end_time=lesson_data.end_time
     )
     if has_overlap:
-        return None
+        raise LessonConflictError()
 
     lesson = Lesson(
         tutor_id=tutor_id,
@@ -206,17 +209,17 @@ async def update_lesson(
         lesson_id: int,
         tutor_id: int,
         lesson_update: LessonUpdate
-) -> Optional[Lesson]:
+) -> Lesson:
     """Обновить занятие (только переданные поля)"""
     lesson = await get_lesson(db, lesson_id, tutor_id)
     if not lesson:
-        return None
+        raise LessonNotFoundError()
 
     # Проверяем принадлежность
     if lesson_update.student_id:
         student = await get_student(db, lesson_update.student_id, tutor_id)
         if not student:
-            return None
+            raise StudentNotFoundError()
 
     has_overlap = await check_lesson_overlap(
         db=db,
@@ -228,7 +231,7 @@ async def update_lesson(
         exclude_lesson_id = lesson_id
     )
     if has_overlap:
-        return None
+        raise LessonConflictError()
 
     update_data = lesson_update.model_dump(exclude_unset=True)
     for field, value in update_data.items():
@@ -250,7 +253,7 @@ async def delete_lesson(
     # Получаем исходное занятие
     lesson = await get_lesson(db, lesson_id, tutor_id)
     if not lesson:
-        return 0
+        raise LessonNotFoundError()
 
     if delete_mode == "single":
         # Только это занятие
@@ -288,9 +291,6 @@ async def delete_lesson(
         conditions.append(func.extract('dow', Lesson.start_time) == pg_weekday)
         conditions.append(func.cast(Lesson.start_time, Time) == target_time)
 
-    else:
-        return 0
-
     # Выполняем запрос
     result = await db.execute(
         select(Lesson).where(and_(*conditions))
@@ -305,11 +305,11 @@ async def delete_lesson(
     return len(lessons)
 
 
-async def cancel_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Optional[Lesson]:
+async def cancel_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Lesson:
     """Отменить занятие"""
     lesson = await get_lesson(db, lesson_id, tutor_id)
     if not lesson:
-        return None
+        raise LessonNotFoundError()
 
     lesson.is_cancelled = True
     await db.commit()
@@ -317,11 +317,11 @@ async def cancel_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Opti
     return lesson
 
 
-async def pay_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Optional[Lesson]:
+async def pay_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Lesson:
     """Отметить занятие как оплаченное"""
     lesson = await get_lesson(db, lesson_id, tutor_id)
     if not lesson:
-        return None
+        raise LessonNotFoundError()
 
     lesson.is_paid = True
     await db.commit()
@@ -409,20 +409,20 @@ async def get_lessons_statistics(
     }
 
 
-async def create_lessons_batch(
-        db: AsyncSession,
-        lessons_data: list[LessonCreate],
-        tutor_id: int
-) -> list[Lesson]:
-    """Создать несколько занятий"""
-    created_lessons = []
+async def create_lessons_batch(db: AsyncSession, lessons_data: list[LessonCreate], tutor_id: int,) -> list[Lesson]:
+    """Создать серию занятий.
 
+    Плохие занятия пропускаются, создаются только валидные.
+    TODO: вернуть список ошибок вместе с created (вариант C).
+    """
+    created = []
     for lesson_data in lessons_data:
-        lesson = await create_lesson(db, lesson_data, tutor_id)
-        if lesson:
-            created_lessons.append(lesson)
-
-    return created_lessons
+        try:
+            lesson = await create_lesson(db, lesson_data, tutor_id)
+            created.append(lesson)
+        except AppError:
+            continue
+    return created
 
 
 async def delete_lessons_batch(

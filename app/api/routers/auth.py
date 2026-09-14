@@ -40,12 +40,6 @@ async def login(
 ):
     """Вход в систему"""
     user = await crud_user.authenticate_user(db, request.email, request.password)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password"
-        )
-
     access_token = create_access_token(data={"sub": str(user.id)})
     return TokenResponse(access_token=access_token)
 

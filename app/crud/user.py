@@ -1,5 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+
+from app.core.exceptions import InvalidCredentialsError
 from app.models.user import User
 from app.core.security import get_password_hash, verify_password
 from app.schemas.auth import RegisterRequest
@@ -35,5 +37,5 @@ async def authenticate_user(db: AsyncSession, email: str, password: str) -> User
     """Проверить логин/пароль"""
     user = await get_user_by_email(db, email)
     if not user or not verify_password(password, user.password_hash):
-        return None
+        raise InvalidCredentialsError()
     return user

@@ -1,9 +1,12 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import engine
 from app.api.routers import auth, student, group, lesson, finance, exam, stats
+from app.core.exceptions import AppError
 from app.core.rate_limiter import RateLimitMiddleware
 import logging
 
@@ -14,16 +17,8 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Жизненный цикл приложения"""
-    # При старте
     print("🚀 Запуск приложения...")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    print("✅ База данных готова")
-
     yield
-
-    # При завершении
     print("👋 Завершение работы...")
     await engine.dispose()
 
@@ -33,6 +28,13 @@ app = FastAPI(
     version=settings.VERSION,
     lifespan=lifespan
 )
+
+@app.exception_handler(AppError)
+async def app_error_handler(_request: Request, exc: AppError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+    )
 
 # CORS
 app.add_middleware(
