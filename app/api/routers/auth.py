@@ -16,14 +16,6 @@ async def register(
         db: AsyncSession = Depends(get_db)
 ):
     """Регистрация нового пользователя"""
-    # Проверяем, нет ли уже такого email
-    existing_user = await crud_user.get_user_by_email(db, request.email)
-    if existing_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
-        )
-
     # Создаем пользователя
     user = await crud_user.create_user(db, request)
 

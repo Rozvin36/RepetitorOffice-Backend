@@ -20,13 +20,7 @@ async def create_exam(
     current_user: User = Depends(get_current_user)
 ):
     """Создать экзамен"""
-    exam = await crud_exam.create_exam(db, exam_data, current_user.id)
-    if not exam:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid exam data"
-        )
-    return exam
+    return await crud_exam.create_exam(db, exam_data, current_user.id)
 
 
 @router.get("", response_model=List[ExamResponse])
@@ -85,13 +79,7 @@ async def update_exam(
     current_user: User = Depends(get_current_user)
 ):
     """Обновить экзамен"""
-    exam = await crud_exam.update_exam(db, exam_id, current_user.id, exam_update)
-    if not exam:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found"
-        )
-    return exam
+    return await crud_exam.update_exam(db, exam_id, current_user.id, exam_update)
 
 
 @router.delete("/{exam_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -101,10 +89,4 @@ async def delete_exam(
     current_user: User = Depends(get_current_user)
 ):
     """Удалить экзамен"""
-    deleted = await crud_exam.delete_exam(db, exam_id, current_user.id)
-    if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found"
-        )
-    return None
+    await crud_exam.delete_exam(db, exam_id, current_user.id)

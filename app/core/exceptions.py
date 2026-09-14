@@ -80,5 +80,13 @@ class LessonConflictError(ConflictError):
     detail = "Lesson overlaps with existing one"
 
 class InsufficientFundsError(ConflictError):
-    """Ошибка отрицательного баланса. Не реализована"""
+    """Ошибка отрицательного баланса"""
     detail = "Insufficient funds"
+
+
+# Exam validation
+class InvalidSubjectForExamError(ValidationError):
+    detail = "Invalid subject for this exam type"
+
+class InvalidScoreForExamError(ValidationError):
+    detail = "Score cannot exceed max score"

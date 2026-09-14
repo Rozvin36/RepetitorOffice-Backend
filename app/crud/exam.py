@@ -3,10 +3,13 @@ from sqlalchemy import select, and_
 from typing import Optional, Sequence
 from datetime import datetime
 
+from app.core.exceptions import ExamNotFoundError, InvalidScoreForExamError, InvalidSubjectForExamError, \
+    StudentNotFoundError, LessonNotFoundError
+from app.crud.student import get_student
 from app.models.exam import Exam, ExamType
 from app.schemas.exam import ExamCreate, ExamUpdate
 from app.core.constants import EGE_MAX_SCORE, OGE_MAX_SCORES
-from app.crud.lesson import get_date_range
+from app.crud.lesson import get_date_range, get_lesson
 
 
 async def get_exam(db: AsyncSession, exam_id: int, tutor_id: int) -> Optional[Exam]:
@@ -75,22 +78,26 @@ async def get_exams(
     return result.scalars().all()
 
 
-async def create_exam(db: AsyncSession, exam_data: ExamCreate, tutor_id: int) -> Optional[Exam]:
+async def create_exam(db: AsyncSession, exam_data: ExamCreate, tutor_id: int) -> Exam:
     """Создать экзамен"""
+    # Ученик принадлежит пользователю
+    student = await get_student(db, exam_data.student_id, tutor_id)
+    if not student:
+        raise StudentNotFoundError()
+
+    # Занятие принадлежит пользователю
+    if exam_data.lesson_id is not None:
+        lesson = await get_lesson(db, exam_data.lesson_id, tutor_id)
+        if not lesson:
+            raise LessonNotFoundError()
 
     # Определяем max_score
     if exam_data.exam_type == ExamType.EGE:
         max_score = EGE_MAX_SCORE
     elif exam_data.exam_type == ExamType.OGE:
-        max_score = OGE_MAX_SCORES.get(exam_data.subject)
-        if not max_score:
-            return None  # Неверный предмет
+        max_score = OGE_MAX_SCORES[exam_data.subject]
     else:  # CUSTOM
         max_score = exam_data.max_score
-
-    # Проверяем score <= max_score
-    if exam_data.score is not None and exam_data.score > max_score:
-        return None
 
     exam = Exam(
         tutor_id=tutor_id,
@@ -116,11 +123,11 @@ async def update_exam(
         exam_id: int,
         tutor_id: int,
         exam_update: ExamUpdate
-) -> Optional[Exam]:
+) -> Exam:
     """Обновить экзамен (только переданные поля)"""
     exam = await get_exam(db, exam_id, tutor_id)
     if not exam:
-        return None
+        raise ExamNotFoundError()
 
     update_data = exam_update.model_dump(exclude_unset=True)
     for field, value in update_data.items():
@@ -130,27 +137,24 @@ async def update_exam(
     if exam.exam_type == ExamType.EGE:
         exam.max_score = EGE_MAX_SCORE
     elif exam.exam_type == ExamType.OGE:
-        max_score = OGE_MAX_SCORES.get(exam.subject)
-        if max_score:
-            exam.max_score = max_score
-        else:
-            return None  # Неверный предмет
+        if exam.subject not in OGE_MAX_SCORES:
+            raise InvalidSubjectForExamError()
+        exam.max_score = OGE_MAX_SCORES[exam.subject]
 
     # Проверяем score <= max_score
     if exam.score is not None and exam.score > exam.max_score:
-        return None
+        raise InvalidScoreForExamError()
 
     await db.commit()
     await db.refresh(exam)
     return exam
 
 
-async def delete_exam(db: AsyncSession, exam_id: int, tutor_id: int) -> bool:
+async def delete_exam(db: AsyncSession, exam_id: int, tutor_id: int) -> None:
     """Удалить экзамен"""
     exam = await get_exam(db, exam_id, tutor_id)
     if not exam:
-        return False
+        raise ExamNotFoundError()
 
     await db.delete(exam)
     await db.commit()
-    return True

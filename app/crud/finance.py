@@ -3,6 +3,7 @@ from sqlalchemy import select, func, and_
 from datetime import datetime
 from typing import Optional
 
+from app.core.exceptions import StudentNotFoundError, InsufficientFundsError
 from app.crud.student import get_student
 from app.crud.lesson import get_date_range
 
@@ -209,11 +210,16 @@ async def auto_pay_overdue_lessons(db: AsyncSession, student_id: int, tutor_id: 
 
 
 async def update_balance(db: AsyncSession, student_id: int, tutor_id: int, amount: float) -> dict:
-    """Пополнение/списание баланса с автооплатой долгов"""
+    """Пополнение/списание баланса с автооплатой долгов
+
+    TODO: Решить проблему двух коммитов
+    """
     student = await get_student(db, student_id, tutor_id)
     if not student:
-        return None
+        raise StudentNotFoundError()
 
+    if amount < 0 and student.balance + amount < 0:
+        raise InsufficientFundsError()
     student.balance += amount
 
     # Автооплата долгов при пополнении

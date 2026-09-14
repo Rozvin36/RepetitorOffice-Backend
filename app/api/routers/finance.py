@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 from datetime import datetime
@@ -64,12 +64,9 @@ async def update_balance(
     current_user: User = Depends(get_current_user)
 ):
     """Пополнить/списать баланс ученика"""
-    result = await crud_finance.update_balance(
+    return await crud_finance.update_balance(
         db=db,
         student_id=student_id,
         tutor_id=current_user.id,
         amount=operation.amount
     )
-    if not result:
-        raise HTTPException(404, "Student not found")
-    return result

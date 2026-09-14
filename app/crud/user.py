@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from app.core.exceptions import InvalidCredentialsError
+from app.core.exceptions import InvalidCredentialsError, EmailAlreadyRegisteredError
 from app.models.user import User
 from app.core.security import get_password_hash, verify_password
 from app.schemas.auth import RegisterRequest
@@ -21,6 +21,11 @@ async def get_user_by_id(db: AsyncSession, user_id: int) -> User:
 
 async def create_user(db: AsyncSession, user_data: RegisterRequest) -> User:
     """Создать пользователя"""
+    # Проверяем, нет ли уже такого email
+    existing_user = await get_user_by_email(db, user_data.email)
+    if existing_user:
+        raise EmailAlreadyRegisteredError()
+
     user = User(
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
