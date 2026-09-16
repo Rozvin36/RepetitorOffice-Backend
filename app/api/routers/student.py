@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
+from app.core.exceptions import StudentNotFoundError, LessonNotFoundError
 from app.models.user import User
 from app.schemas.student import (
     StudentCreate,
@@ -64,10 +65,7 @@ async def get_student(
     """Получить ученика по ID"""
     student = await crud_student.get_student(db, student_id, current_user.id)
     if not student:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student not found"
-        )
+        raise StudentNotFoundError()
     return student
 
 
@@ -112,10 +110,7 @@ async def get_student_lessons(
         include_cancelled=include_cancelled
     )
     if not lessons and not await crud_student.get_student(db, student_id, current_user.id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student not found"
-        )
+        raise LessonNotFoundError()
     return lessons
 
 
@@ -128,8 +123,5 @@ async def get_student_statistics(
     """Статистика ученика"""
     stats = await crud_student.get_student_statistics(db, student_id, current_user.id)
     if not stats:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student not found"
-        )
+        raise StudentNotFoundError()
     return stats

@@ -3,8 +3,8 @@ from sqlalchemy import select, func, and_, Time
 from typing import Optional, Sequence
 from datetime import datetime, timedelta
 
-from app.core.exceptions import LessonConflictError, LessonNotFoundError, ValidationError, StudentNotFoundError, \
-    GroupNotFoundError, AppError
+from app.core.exceptions import LessonConflictError, LessonNotFoundError, StudentNotFoundError, GroupNotFoundError, \
+    AppError
 from app.models.lesson import Lesson
 
 from app.crud.student import get_student
@@ -101,27 +101,6 @@ async def get_lessons(
         limit: int = 100
 ) -> Sequence[Lesson]:
     """Получить занятия с фильтрами"""
-    from app.crud.finance import auto_pay_overdue_lessons
-    # Автосписание долгов для учеников с балансом
-    if student_id:
-        # Для конкретного ученика
-        await auto_pay_overdue_lessons(db, student_id, tutor_id)
-    else:
-        # Для всех учеников с просроченными долгами
-        students_result = await db.execute(
-            select(Lesson.student_id).where(
-                and_(
-                    Lesson.tutor_id == tutor_id,
-                    Lesson.is_paid == False,
-                    Lesson.is_cancelled == False,
-                    Lesson.start_time < datetime.now()
-                )
-            ).distinct()
-        )
-        for (sid,) in students_result.all():
-            if sid:
-                await auto_pay_overdue_lessons(db, sid, tutor_id)
-
     conditions = [Lesson.tutor_id == tutor_id]
 
     # Фильтры по датам
@@ -199,7 +178,7 @@ async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: i
         homework_progress=lesson_data.homework_progress or {},
     )
     db.add(lesson)
-    await db.commit()
+    await db.flush()
     await db.refresh(lesson)
     return lesson
 
@@ -237,7 +216,7 @@ async def update_lesson(
     for field, value in update_data.items():
         setattr(lesson, field, value)
 
-    await db.commit()
+    await db.flush()
     await db.refresh(lesson)
     return lesson
 
@@ -258,7 +237,7 @@ async def delete_lesson(
     if delete_mode == "single":
         # Только это занятие
         await db.delete(lesson)
-        await db.commit()
+        await db.flush()
         return 1
 
     # Базовые условия для всех режимов
@@ -301,7 +280,7 @@ async def delete_lesson(
     for l in lessons:
         await db.delete(l)
 
-    await db.commit()
+    await db.flush()
     return len(lessons)
 
 
@@ -312,7 +291,7 @@ async def cancel_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Less
         raise LessonNotFoundError()
 
     lesson.is_cancelled = True
-    await db.commit()
+    await db.flush()
     await db.refresh(lesson)
     return lesson
 
@@ -324,7 +303,7 @@ async def pay_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Lesson:
         raise LessonNotFoundError()
 
     lesson.is_paid = True
-    await db.commit()
+    await db.flush()
     await db.refresh(lesson)
     return lesson
 

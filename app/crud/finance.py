@@ -202,18 +202,11 @@ async def auto_pay_overdue_lessons(db: AsyncSession, student_id: int, tutor_id: 
         else:
             break
 
-    if auto_paid:
-        await db.commit()
-        await db.refresh(student)
-
     return auto_paid
 
 
 async def update_balance(db: AsyncSession, student_id: int, tutor_id: int, amount: float) -> dict:
-    """Пополнение/списание баланса с автооплатой долгов
-
-    TODO: Решить проблему двух коммитов
-    """
+    """Пополнение/списание баланса с автооплатой долгов"""
     student = await get_student(db, student_id, tutor_id)
     if not student:
         raise StudentNotFoundError()
@@ -226,7 +219,7 @@ async def update_balance(db: AsyncSession, student_id: int, tutor_id: int, amoun
     auto_paid_lessons = []
     if amount > 0:
         auto_paid_lessons = await auto_pay_overdue_lessons(db, student_id, tutor_id)
-    await db.commit()
+    await db.flush()
     await db.refresh(student)
 
     return {

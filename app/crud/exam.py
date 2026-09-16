@@ -113,7 +113,7 @@ async def create_exam(db: AsyncSession, exam_data: ExamCreate, tutor_id: int) ->
         date=exam_data.date or datetime.now()
     )
     db.add(exam)
-    await db.commit()
+    await db.flush()
     await db.refresh(exam)
     return exam
 
@@ -145,7 +145,7 @@ async def update_exam(
     if exam.score is not None and exam.score > exam.max_score:
         raise InvalidScoreForExamError()
 
-    await db.commit()
+    await db.flush()
     await db.refresh(exam)
     return exam
 
@@ -157,4 +157,4 @@ async def delete_exam(db: AsyncSession, exam_id: int, tutor_id: int) -> None:
         raise ExamNotFoundError()
 
     await db.delete(exam)
-    await db.commit()
+    await db.flush()

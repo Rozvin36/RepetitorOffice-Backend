@@ -33,7 +33,7 @@ async def create_user(db: AsyncSession, user_data: RegisterRequest) -> User:
         last_name=user_data.last_name
     )
     db.add(user)
-    await db.commit()
+    await db.flush()
     await db.refresh(user)
     return user
 

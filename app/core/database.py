@@ -13,4 +13,9 @@ class Base(DeclarativeBase):
 # Функция для получения сессии БД (для Dependency Injection)
 async def get_db():
     async with async_session() as session:
-        yield session
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise

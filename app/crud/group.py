@@ -24,7 +24,7 @@ async def create_group(db: AsyncSession, tutor_id: int, name: str, color: Option
 
     flag_modified(user, "group_colors")
 
-    await db.commit()
+    await db.flush()
     await db.refresh(user)
 
     return {"name": name, "color": colors[name], "students_count": 0}
@@ -46,7 +46,7 @@ async def add_student_to_group(db: AsyncSession, tutor_id: int, student_id: int,
     if group_name not in groups:
         groups.append(group_name)
         student.groups = groups
-        await db.commit()
+        await db.flush()
         await db.refresh(student)
 
 
@@ -64,7 +64,7 @@ async def remove_student_from_group(db: AsyncSession, tutor_id: int, student_id:
     groups = student.groups or []
     if group_name in groups:
         student.groups = [g for g in groups if g != group_name]
-        await db.commit()
+        await db.flush()
         await db.refresh(student)
 
 
@@ -136,7 +136,7 @@ async def update_group(
     user.group_colors = colors
     flag_modified(user, "group_colors")
 
-    await db.commit()
+    await db.flush()
     await db.refresh(user)
 
     return {"name": new_name or old_name, "color": colors.get(new_name or old_name)}
@@ -194,7 +194,7 @@ async def set_group_color(db: AsyncSession, tutor_id: int, group_name: str, colo
     user.group_colors = colors
     flag_modified(user, "group_colors")
 
-    await db.commit()
+    await db.flush()
     await db.refresh(user)
     return colors
 

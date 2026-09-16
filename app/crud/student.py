@@ -58,7 +58,7 @@ async def create_student(db: AsyncSession, student_data: StudentCreate, tutor_id
         color=student_data.color
     )
     db.add(student)
-    await db.commit()
+    await db.flush()
     await db.refresh(student)
     return student
 
@@ -78,7 +78,7 @@ async def update_student(
     for field, value in update_data.items():
         setattr(student, field, value)
 
-    await db.commit()
+    await db.flush()
     await db.refresh(student)
     return student
 
@@ -90,7 +90,7 @@ async def delete_student(db: AsyncSession, student_id: int, tutor_id: int):
         raise StudentNotFoundError()
 
     await db.delete(student)
-    await db.commit()
+    await db.flush()
 
 
 async def get_student_lessons(
