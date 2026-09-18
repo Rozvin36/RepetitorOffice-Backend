@@ -1,3 +1,4 @@
 from redis.asyncio import Redis
+from app.core.config import settings
 
-r = Redis(host='localhost', port=6379, db=0)
+r = Redis.from_url(settings.REDIS_URL, decode_responses=True)

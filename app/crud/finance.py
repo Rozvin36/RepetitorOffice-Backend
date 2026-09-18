@@ -5,7 +5,7 @@ from typing import Optional
 
 from app.core.exceptions import StudentNotFoundError, InsufficientFundsError
 from app.crud.student import get_student
-from app.crud.lesson import get_date_range
+from app.core.utils import get_date_range
 
 from app.models.lesson import Lesson
 

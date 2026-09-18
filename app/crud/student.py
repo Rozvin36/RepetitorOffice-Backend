@@ -4,17 +4,39 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_
 from typing import List, Optional
 
-from app.core.exceptions import StudentNotFoundError
+from sqlalchemy.orm import selectinload
+
+from app.core.exceptions import StudentNotFoundError, GroupNotFoundError
+from app.models.group import Group
 from app.models.student import Student
 from app.models.lesson import Lesson
 
 from app.schemas.student import StudentCreate, StudentUpdate
 
 
+async def _get_groups_by_ids(
+    db: AsyncSession,
+    group_ids: List[int],
+    tutor_id: int,
+) -> List[Group]:
+    """Загрузить группы по id (только принадлежащие репетитору)."""
+    if not group_ids:
+        return []
+    result = await db.execute(
+        select(Group).where(
+            Group.tutor_id == tutor_id,
+            Group.id.in_(group_ids),
+        )
+    )
+    return list(result.scalars().all())
+
+
 async def get_student(db: AsyncSession, student_id: int, tutor_id: int) -> Optional[Student]:
     """Получить ученика по ID (только своего)"""
     result = await db.execute(
-        select(Student).where(
+        select(Student)
+        .options(selectinload(Student.groups))
+        .where(
             and_(
                 Student.id == student_id,
                 Student.tutor_id == tutor_id
@@ -30,21 +52,25 @@ async def get_students(
         skip: int = 0,
         limit: int = 100,
         is_active: Optional[bool] = None,
-        group: Optional[str] = None
+        group_id: Optional[int] = None,
 ) -> List[Student]:
     """Получить список учеников репетитора с фильтрами"""
-    query = select(Student).where(Student.tutor_id == tutor_id)
+    query = (
+        select(Student)
+        .options(selectinload(Student.groups))
+        .where(Student.tutor_id == tutor_id)
+    )
 
     if is_active is not None:
         query = query.where(Student.is_active == is_active)
 
-    if group:
-        query = query.where(Student.groups.any(group))  # PostgreSQL ARRAY
+    if group_id is not None:
+        query = query.where(Student.groups.any(Group.id == group_id))
 
     query = query.offset(skip).limit(limit).order_by(Student.last_name, Student.first_name)
 
     result = await db.execute(query)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 
 async def create_student(db: AsyncSession, student_data: StudentCreate, tutor_id: int) -> Student:
@@ -54,13 +80,18 @@ async def create_student(db: AsyncSession, student_data: StudentCreate, tutor_id
         first_name=student_data.first_name,
         last_name=student_data.last_name,
         info=student_data.info,
-        groups=student_data.groups,
         color=student_data.color
     )
+
+    if student_data.group_ids:
+        groups = await _get_groups_by_ids(db, student_data.group_ids, tutor_id)
+        if len(groups) != len(set(student_data.group_ids)):
+            raise GroupNotFoundError()
+        student.groups = groups
+
     db.add(student)
     await db.flush()
-    await db.refresh(student)
-    return student
+    return await get_student(db, student.id, tutor_id)
 
 
 async def update_student(
@@ -75,12 +106,19 @@ async def update_student(
         raise StudentNotFoundError()
 
     update_data = student_update.model_dump(exclude_unset=True)
+    group_ids = update_data.pop("group_ids", None)
+
     for field, value in update_data.items():
         setattr(student, field, value)
 
+    if group_ids is not None:
+        groups = await _get_groups_by_ids(db, group_ids, tutor_id)
+        if len(groups) != len(set(group_ids)):
+            raise GroupNotFoundError()
+        student.groups = groups
+
     await db.flush()
-    await db.refresh(student)
-    return student
+    return await get_student(db, student.id, tutor_id)
 
 
 async def delete_student(db: AsyncSession, student_id: int, tutor_id: int):
@@ -105,12 +143,16 @@ async def get_student_lessons(
     # Проверяем, что ученик принадлежит репетитору
     student = await get_student(db, student_id, tutor_id)
     if not student:
-        return []
+        raise StudentNotFoundError()
 
-    query = select(Lesson).where(
-        and_(
-            Lesson.student_id == student_id,
-            Lesson.tutor_id == tutor_id
+    query = (
+        select(Lesson)
+        .options(selectinload(Lesson.group))
+        .where(
+            and_(
+                Lesson.student_id == student_id,
+                Lesson.tutor_id == tutor_id
+            )
         )
     )
 
@@ -120,7 +162,7 @@ async def get_student_lessons(
     query = query.order_by(Lesson.start_time.desc()).offset(skip).limit(limit)
 
     result = await db.execute(query)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 
 def _build_stats_query(tutor_id: int, student_id: Optional[int] = None):

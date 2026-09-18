@@ -1,13 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, status, Query
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 from datetime import datetime
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
+from app.core.exceptions import LessonNotFoundError
 from app.models.user import User
-from app.schemas.lesson import LessonCreate, LessonUpdate, LessonResponse, LessonStatistics, LessonBatchCreate, \
-    LessonBatchDelete
+from app.schemas.lesson import LessonCreate, LessonUpdate, LessonResponse, LessonStatistics, LessonBatchCreateResponse
 
 from app.crud import lesson as crud_lesson
 
@@ -41,7 +41,7 @@ async def get_lessons(
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
     student_id: Optional[int] = None,
-    group_name: Optional[str] = None,
+    group_id: Optional[int] = None,
     is_cancelled: Optional[bool] = None,
     is_paid: Optional[bool] = None,
     skip: int = Query(0, ge=0),
@@ -58,7 +58,7 @@ async def get_lessons(
         start_date=start_date,
         end_date=end_date,
         student_id=student_id,
-        group_name=group_name,
+        group_id=group_id,
         is_cancelled=is_cancelled,
         is_paid=is_paid,
         skip=skip,
@@ -85,10 +85,7 @@ async def get_lesson(
     """Получить занятие по ID"""
     lesson = await crud_lesson.get_lesson(db, lesson_id, current_user.id)
     if not lesson:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Lesson not found"
-        )
+        raise LessonNotFoundError()
     return lesson
 
 
@@ -100,35 +97,44 @@ async def update_lesson(
     current_user: User = Depends(get_current_user)
 ):
     """Обновить занятие"""
-    return await crud_lesson.update_lesson(db, lesson_id, current_user.id, lesson_update)
-
-@router.delete("/batch", status_code=204)
-async def delete_lessons_batch(
-    batch_data: LessonBatchDelete,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Удалить несколько занятий"""
-    deleted = await crud_lesson.delete_lessons_batch(
-        db=db,
-        lesson_ids=batch_data.lesson_ids,
-        tutor_id=current_user.id,
-        delete_mode=batch_data.delete_mode
+    logger.info(
+        "PUT /lessons/%s | tutor=%s | payload=%s",
+        lesson_id,
+        current_user.id,
+        lesson_update.model_dump(exclude_unset=True),
     )
-    if deleted == 0:
-        raise HTTPException(404, "Lessons not found")
-    return None
+    result = await crud_lesson.update_lesson(db, lesson_id, current_user.id, lesson_update)
+    logger.info("PUT /lessons/%s | result is_paid=%s", lesson_id, result.is_paid)
+    return result
+
 
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_lesson(
     lesson_id: int,
-    delete_mode: str = Query("single", pattern="^(single|all_student|future_weekday|future_weekday_time)$"),
+    delete_mode: str = Query(
+        "single",
+        pattern="^(single|future_all|future_weekday|future_weekday_time)$",
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     """Удалить занятие"""
     await crud_lesson.delete_lesson(db, lesson_id, current_user.id, delete_mode)
     return None
+
+
+@router.post("/batch", response_model=LessonBatchCreateResponse, status_code=201)
+async def create_lessons_batch(
+    batch_data: List[LessonCreate],
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Создать серию занятий. Плохие попадают в errors."""
+    return await crud_lesson.create_lessons_batch(
+        db=db,
+        lessons_data=batch_data,
+        tutor_id=current_user.id,
+    )
 
 
 @router.post("/{lesson_id}/cancel", response_model=LessonResponse)
@@ -149,19 +155,3 @@ async def pay_lesson(
 ):
     """Отметить занятие как оплаченное"""
     return await crud_lesson.pay_lesson(db, lesson_id, current_user.id)
-
-
-@router.post("/batch", response_model=List[LessonResponse], status_code=201)
-async def create_lessons_batch(
-    batch_data: LessonBatchCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Создать несколько занятий"""
-    lessons = await crud_lesson.create_lessons_batch(
-        db=db,
-        lessons_data=batch_data.lessons,
-        tutor_id=current_user.id
-    )
-    return lessons
-

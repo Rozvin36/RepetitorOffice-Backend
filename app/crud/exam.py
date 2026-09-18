@@ -9,8 +9,8 @@ from app.crud.student import get_student
 from app.models.exam import Exam, ExamType
 from app.schemas.exam import ExamCreate, ExamUpdate
 from app.core.constants import EGE_MAX_SCORE, OGE_MAX_SCORES
-from app.crud.lesson import get_date_range, get_lesson
-
+from app.crud.lesson import get_lesson
+from app.core.utils import get_date_range
 
 async def get_exam(db: AsyncSession, exam_id: int, tutor_id: int) -> Optional[Exam]:
     """Получить экзамен по ID (только свой)"""

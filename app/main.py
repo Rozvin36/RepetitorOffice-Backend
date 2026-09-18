@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.database import engine
+from app.core.redis_client import r
 from app.api.routers import auth, student, group, lesson, finance, exam, stats
 from app.core.exceptions import AppError
 from app.core.rate_limiter import RateLimitMiddleware
@@ -16,12 +17,11 @@ logging.basicConfig(
 )
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    print("🚀 Запуск приложения...")
-    yield
-    print("👋 Завершение работы...")
-    await engine.dispose()
+async def lifespan(_app: FastAPI):
 
+    yield
+    await r.aclose()
+    await engine.dispose()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

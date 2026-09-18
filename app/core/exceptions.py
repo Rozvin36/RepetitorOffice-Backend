@@ -40,6 +40,12 @@ class ValidationError(AppError):
     detail = "Validation error"
 
 
+class RateLimitError(AppError):
+    """Превышен лимит запросов"""
+    status_code = 429
+    detail = "Too many requests"
+
+
 """==========Доменные ошибки=========="""
 
 # Auth
@@ -82,6 +88,14 @@ class LessonConflictError(ConflictError):
 class InsufficientFundsError(ConflictError):
     """Ошибка отрицательного баланса"""
     detail = "Insufficient funds"
+
+class StudentHasLessonsError(ConflictError):
+    """Нельзя удалить ученика, если у него есть занятия"""
+    detail = "Student has lessons"
+
+class GroupHasLessonsError(ConflictError):
+    """Нельзя удалить группу, если у нее есть занятия"""
+    detail = "Group has lessons"
 
 
 # Exam validation

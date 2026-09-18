@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 from datetime import datetime
 
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
+from app.core.exceptions import ExamNotFoundError
 from app.models.user import User
 from app.models.exam import ExamType
 from app.schemas.exam import ExamCreate, ExamUpdate, ExamResponse
@@ -64,10 +65,7 @@ async def get_exam(
     """Получить экзамен по ID"""
     exam = await crud_exam.get_exam(db, exam_id, current_user.id)
     if not exam:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found"
-        )
+        raise ExamNotFoundError()
     return exam
 
 

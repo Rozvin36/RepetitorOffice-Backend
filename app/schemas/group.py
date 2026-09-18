@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional
-from app.schemas.student import StudentResponse
+
+from app.schemas.shorts import StudentShort
 
 
 class GroupCreate(BaseModel):
@@ -34,20 +35,19 @@ class GroupUpdate(BaseModel):
 
 class GroupResponse(BaseModel):
     """Информация о группе"""
+    id: int
     name: str
-    color: Optional[str]
-    students_count: int = 0
+    color: Optional[str] = None
 
-
-class GroupListResponse(BaseModel):
-    """Список групп"""
-    groups: List[GroupResponse]
+    class Config:
+        from_attributes = True
 
 
 class GroupStudentsResponse(BaseModel):
     """Ученики в группе"""
+    group_id: int
     group_name: str
-    students: List[StudentResponse]
+    students: List[StudentShort]
     total: int
 
 

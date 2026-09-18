@@ -3,6 +3,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
+from app.models.group import student_groups
 
 
 class Student(Base):
@@ -15,7 +16,6 @@ class Student(Base):
     first_name = Column(String(100), nullable=False)
     last_name = Column(String(100), nullable=False)
     info = Column(String(600), nullable=True)
-    groups = Column(ARRAY(String(100)), default=list, nullable=False, server_default='{}')
     color = Column(String(7), nullable=True)  # HEX: "#FF5733"
 
     balance = Column(Float, default=0.0, nullable=False, server_default='0')
@@ -25,5 +25,6 @@ class Student(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     tutor = relationship("User", back_populates="students")
+    groups = relationship("Group", secondary=student_groups, back_populates="students")
     lessons = relationship("Lesson", back_populates="student", cascade="all, delete-orphan")
     exams = relationship("Exam", back_populates="student", cascade="all, delete-orphan")

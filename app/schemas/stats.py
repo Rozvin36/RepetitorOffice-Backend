@@ -2,12 +2,14 @@ from pydantic import BaseModel
 from typing import Optional, List, Dict
 from datetime import datetime
 
+from app.schemas.shorts import GroupShort
+
 
 class StatsStudentInfo(BaseModel):
     """Информация об ученике"""
     id: int
     full_name: str
-    groups: List[str]
+    groups: List[GroupShort] = []
     balance: float
     is_active: bool
 

@@ -16,7 +16,7 @@ class LessonPaymentInfo(BaseModel):
     """Информация о занятии для финансов"""
     id: int
     student_id: Optional[int]
-    group_name: Optional[str]
+    group_id: Optional[int]
     start_time: datetime
     price: float
     discipline: Optional[str]

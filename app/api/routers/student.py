@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
-from app.core.exceptions import StudentNotFoundError, LessonNotFoundError
+from app.core.exceptions import StudentNotFoundError
 from app.models.user import User
+from app.schemas.lesson import LessonResponse
 from app.schemas.student import (
     StudentCreate,
     StudentUpdate,
@@ -31,7 +32,7 @@ async def get_students(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     is_active: Optional[bool] = None,
-    group: Optional[str] = None,
+    group_id: Optional[int] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -42,7 +43,7 @@ async def get_students(
         skip=skip,
         limit=limit,
         is_active=is_active,
-        group=group
+        group_id=group_id
     )
 
 
@@ -91,7 +92,7 @@ async def delete_student(
     return None
 
 
-@router.get("/{student_id}/lessons")
+@router.get("/{student_id}/lessons", response_model=List[LessonResponse])
 async def get_student_lessons(
     student_id: int,
     skip: int = Query(0, ge=0),
@@ -101,7 +102,7 @@ async def get_student_lessons(
     current_user: User = Depends(get_current_user)
 ):
     """Занятия ученика"""
-    lessons = await crud_student.get_student_lessons(
+    return await crud_student.get_student_lessons(
         db=db,
         student_id=student_id,
         tutor_id=current_user.id,
@@ -109,9 +110,6 @@ async def get_student_lessons(
         limit=limit,
         include_cancelled=include_cancelled
     )
-    if not lessons and not await crud_student.get_student(db, student_id, current_user.id):
-        raise LessonNotFoundError()
-    return lessons
 
 
 @router.get("/{student_id}/statistics", response_model=StudentStatistics)

@@ -19,7 +19,10 @@ class Exam(Base):
     student_id = Column(Integer, ForeignKey('students.id', ondelete='CASCADE'), nullable=False, index=True)
     lesson_id = Column(Integer, ForeignKey('lessons.id', ondelete='SET NULL'), nullable=True)
 
-    exam_type = Column(Enum(ExamType), nullable=False)
+    exam_type = Column(
+        Enum(ExamType, values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+    )
     subject = Column(String(100), nullable=False)
     discipline = Column(String(100), nullable=True)
     name = Column(String(100), nullable=True)

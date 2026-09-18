@@ -1,14 +1,15 @@
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Literal
 from datetime import datetime
 
 from app.models.lesson import ScoreType
+from app.schemas.shorts import GroupShort
 
 
 class LessonCreate(BaseModel):
     """Создание занятия"""
     student_id: Optional[int] = None
-    group_name: Optional[str] = Field(None, max_length=100)
+    group_id: Optional[int] = None
     start_time: datetime
     end_time: Optional[datetime] = None
     discipline: Optional[str] = Field(None, max_length=100)
@@ -20,20 +21,11 @@ class LessonCreate(BaseModel):
 
     @model_validator(mode='after')
     def validate_target(self):
-        if not self.student_id and not self.group_name:
-            raise ValueError('Должен быть указан student_id или group_name')
-        if self.student_id and self.group_name:
-            raise ValueError('Нельзя указать одновременно student_id и group_name')
+        if not self.student_id and not self.group_id:
+            raise ValueError('Должен быть указан student_id или group_id')
+        if self.student_id and self.group_id:
+            raise ValueError('Нельзя указать одновременно student_id и group_id')
         return self
-
-    @field_validator('group_name')
-    @classmethod
-    def validate_group_name(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None:
-            v = v.strip()
-            if not v:
-                raise ValueError('Название группы не может быть пустым')
-        return v
 
     @field_validator('discipline', 'topic', 'homework')
     @classmethod
@@ -53,18 +45,17 @@ class LessonCreate(BaseModel):
                     raise ValueError(f'homework_progress для {student_id} должен быть от 0 до 100')
         return v or {}
 
-    @field_validator('end_time')
-    @classmethod
-    def validate_time(cls, end_time: Optional[datetime], info) -> Optional[datetime]:
-        if end_time and end_time <= info.data['start_time']:
+    @model_validator(mode='after')
+    def validate_time(self):
+        if self.end_time and self.end_time <= self.start_time:
             raise ValueError('Время окончания должно быть позже начала')
-        return end_time
+        return self
 
 
 class LessonUpdate(BaseModel):
     """Обновление занятия (все поля опциональны)"""
     student_id: Optional[int] = None
-    group_name: Optional[str] = Field(None, max_length=100)
+    group_id: Optional[int] = None
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
     is_cancelled: Optional[bool] = None
@@ -78,18 +69,14 @@ class LessonUpdate(BaseModel):
 
     @model_validator(mode='after')
     def validate_target(self):
-        if self.student_id and self.group_name:
-            raise ValueError('Нельзя указать одновременно student_id и group_name')
+        if self.student_id and self.group_id:
+            raise ValueError('Нельзя указать одновременно student_id и group_id')
+        if (
+                "student_id" in self.model_fields_set or
+                "group_id" in self.model_fields_set
+        ) and self.student_id is None and self.group_id is None:
+            raise ValueError('Нельзя обнулить цель занятия')
         return self
-
-    @field_validator('group_name')
-    @classmethod
-    def validate_group_name(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None:
-            v = v.strip()
-            if not v:
-                raise ValueError('Название группы не может быть пустым')
-        return v
 
     @field_validator('discipline', 'topic', 'homework')
     @classmethod
@@ -109,13 +96,11 @@ class LessonUpdate(BaseModel):
                     raise ValueError(f'homework_progress для {student_id} должен быть от 0 до 100')
         return v
 
-    @field_validator('end_time')
-    @classmethod
-    def validate_time(cls, end_time: Optional[datetime], info) -> Optional[datetime]:
-        start_time = info.data.get('start_time')
-        if end_time and start_time and end_time <= start_time:
+    @model_validator(mode='after')
+    def validate_time(self):
+        if self.end_time and self.start_time and self.end_time <= self.start_time:
             raise ValueError('Время окончания должно быть позже начала')
-        return end_time
+        return self
 
 
 class LessonResponse(BaseModel):
@@ -123,7 +108,7 @@ class LessonResponse(BaseModel):
     id: int
     tutor_id: int
     student_id: Optional[int]
-    group_name: Optional[str]
+    group: Optional[GroupShort] = None
     start_time: datetime
     end_time: Optional[datetime]
     is_cancelled: bool
@@ -150,10 +135,16 @@ class LessonStatistics(BaseModel):
     total_debt: float
 
 
-class LessonBatchCreate(BaseModel):
-    lessons: List[LessonCreate]
+class BatchError(BaseModel):
+    index: int
+    detail: str
+
+
+class LessonBatchCreateResponse(BaseModel):
+    created: List[LessonResponse]
+    errors: List[BatchError]
 
 
 class LessonBatchDelete(BaseModel):
     lesson_ids: List[int]
-    delete_mode: str = "single"
+    delete_mode: Literal["single", "future_all", "future_weekday", "future_weekday_time"] = "single"

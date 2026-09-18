@@ -3,31 +3,27 @@ from sqlalchemy import select, func, and_, Time
 from typing import Optional, Sequence
 from datetime import datetime, timedelta
 
+from sqlalchemy.orm import selectinload
+
 from app.core.exceptions import LessonConflictError, LessonNotFoundError, StudentNotFoundError, GroupNotFoundError, \
-    AppError
+    AppError, ValidationError
+from app.core.utils import get_date_range
 from app.models.lesson import Lesson
 
 from app.crud.student import get_student
-from app.crud.group import get_groups
+from app.crud.group import get_group
 
 from app.schemas.lesson import LessonCreate, LessonUpdate
 
-
-async def check_lesson_overlap(
+async def _check_lesson_overlap(
         db: AsyncSession,
         tutor_id: int,
-        student_id: Optional[int] = None,
-        group_name: Optional[str] = None,
-        start_time: Optional[datetime] = None,
+        start_time: Optional[datetime],
         end_time: Optional[datetime] = None,
-        exclude_lesson_id: Optional[int] = None
+        exclude_lesson_id: Optional[int] = None,
 ) -> bool:
-    """Проверяет пересечение занятий. True - есть пересечение."""
-
     if not start_time:
         return False
-
-    # Если нет end_time - считаем занятие длится 1 час
     if not end_time:
         end_time = start_time + timedelta(hours=1)
 
@@ -35,48 +31,20 @@ async def check_lesson_overlap(
         Lesson.tutor_id == tutor_id,
         Lesson.is_cancelled == False,
         Lesson.start_time < end_time,
-        func.coalesce(Lesson.end_time, Lesson.start_time + timedelta(hours=1)) > start_time
+        func.coalesce(Lesson.end_time, Lesson.start_time + timedelta(hours=1)) > start_time,
     ]
-
-    # Проверяем для ученика или группы
-    if student_id:
-        conditions.append(Lesson.student_id == student_id)
-    elif group_name:
-        conditions.append(Lesson.group_name == group_name)
-
-    # Исключаем текущее занятие при обновлении
     if exclude_lesson_id:
         conditions.append(Lesson.id != exclude_lesson_id)
 
-    result = await db.execute(
-        select(Lesson.id).where(and_(*conditions))
-    )
+    result = await db.execute(select(Lesson.id).where(and_(*conditions)))
     return result.scalar_one_or_none() is not None
-
-def get_date_range(period: str, date: datetime) -> Optional[tuple[datetime, datetime]]:
-    """Вычисляет диапазон дат для периода. Возвращает None для неизвестного периода."""
-    if period == "day":
-        start = date.replace(hour=0, minute=0, second=0, microsecond=0)
-        end = start + timedelta(days=1)
-    elif period == "week":
-        start = date - timedelta(days=date.weekday())
-        start = start.replace(hour=0, minute=0, second=0, microsecond=0)
-        end = start + timedelta(days=7)
-    elif period == "month":
-        start = date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        if start.month == 12:
-            end = start.replace(year=start.year + 1, month=1, day=1)
-        else:
-            end = start.replace(month=start.month + 1, day=1)
-    else:
-        return None
-    return start, end
-
 
 async def get_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Optional[Lesson]:
     """Получить занятие по ID (только своё)"""
     result = await db.execute(
-        select(Lesson).where(
+        select(Lesson)
+        .options(selectinload(Lesson.group))
+        .where(
             and_(
                 Lesson.id == lesson_id,
                 Lesson.tutor_id == tutor_id
@@ -94,7 +62,7 @@ async def get_lessons(
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None,
         student_id: Optional[int] = None,
-        group_name: Optional[str] = None,
+        group_id: Optional[int] = None,
         is_cancelled: Optional[bool] = None,
         is_paid: Optional[bool] = None,
         skip: int = 0,
@@ -122,8 +90,8 @@ async def get_lessons(
     if student_id:
         conditions.append(Lesson.student_id == student_id)
 
-    if group_name:
-        conditions.append(Lesson.group_name == group_name)
+    if group_id:
+        conditions.append(Lesson.group_id == group_id)
 
     if is_cancelled is not None:
         conditions.append(Lesson.is_cancelled == is_cancelled)
@@ -131,35 +99,34 @@ async def get_lessons(
     if is_paid is not None:
         conditions.append(Lesson.is_paid == is_paid)
 
-    query = select(Lesson).where(and_(*conditions))
-    query = query.order_by(Lesson.start_time).offset(skip).limit(limit)
+    query = (
+        select(Lesson)
+        .options(selectinload(Lesson.group))
+        .where(and_(*conditions))
+        .order_by(Lesson.start_time)
+        .offset(skip)
+        .limit(limit)
+    )
 
     result = await db.execute(query)
     return result.scalars().all()
 
 
-async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: int) -> Lesson:
-    """Создать занятие"""
-    # Если занятие для ученика - проверяем, что он принадлежит репетитору
+async def create_lesson(db, lesson_data, tutor_id) -> Lesson:
     if lesson_data.student_id:
         student = await get_student(db, lesson_data.student_id, tutor_id)
         if not student:
             raise StudentNotFoundError()
 
-    # Если занятие для группы - проверяем, что она принадлежит репетитору
-    if lesson_data.group_name:
-        groups = await get_groups(db, tutor_id)
-        group_names = {g["name"] for g in groups}
-        if lesson_data.group_name not in group_names:
+    if lesson_data.group_id:
+        group = await get_group(db, lesson_data.group_id, tutor_id)
+        if not group:
             raise GroupNotFoundError()
 
-    has_overlap = await check_lesson_overlap(
-        db=db,
-        tutor_id=tutor_id,
-        student_id=lesson_data.student_id,
-        group_name=lesson_data.group_name,
+    has_overlap = await _check_lesson_overlap(
+        db, tutor_id,
         start_time=lesson_data.start_time,
-        end_time=lesson_data.end_time
+        end_time=lesson_data.end_time,
     )
     if has_overlap:
         raise LessonConflictError()
@@ -167,7 +134,7 @@ async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: i
     lesson = Lesson(
         tutor_id=tutor_id,
         student_id=lesson_data.student_id,
-        group_name=lesson_data.group_name,
+        group_id=lesson_data.group_id,
         start_time=lesson_data.start_time,
         end_time=lesson_data.end_time,
         discipline=lesson_data.discipline,
@@ -179,8 +146,7 @@ async def create_lesson(db: AsyncSession, lesson_data: LessonCreate, tutor_id: i
     )
     db.add(lesson)
     await db.flush()
-    await db.refresh(lesson)
-    return lesson
+    return await get_lesson(db, lesson.id, tutor_id)
 
 
 async def update_lesson(
@@ -194,89 +160,117 @@ async def update_lesson(
     if not lesson:
         raise LessonNotFoundError()
 
-    # Проверяем принадлежность
-    if lesson_update.student_id:
+    # 1. Смена цели
+    if lesson_update.student_id is not None:
         student = await get_student(db, lesson_update.student_id, tutor_id)
         if not student:
             raise StudentNotFoundError()
+        lesson.student_id = lesson_update.student_id
+        lesson.group_id = None
 
-    has_overlap = await check_lesson_overlap(
-        db=db,
-        tutor_id=tutor_id,
-        student_id=lesson_update.student_id,
-        group_name=lesson_update.group_name,
-        start_time=lesson_update.start_time,
-        end_time=lesson_update.end_time,
-        exclude_lesson_id = lesson_id
+    elif lesson_update.group_id is not None:
+        group = await get_group(db, lesson_update.group_id, tutor_id)
+        if not group:
+            raise GroupNotFoundError()
+        lesson.group_id = lesson_update.group_id
+        lesson.student_id = None
+
+    # 2. Время
+    target_start = lesson_update.start_time if lesson_update.start_time is not None else lesson.start_time
+    target_end = lesson_update.end_time if lesson_update.end_time is not None else lesson.end_time
+
+    if target_end is not None and target_end <= target_start:
+        raise ValidationError("end_time must be after start_time")
+
+    # 3. Overlap
+    has_overlap = await _check_lesson_overlap(
+        db, tutor_id,
+        start_time=target_start,
+        end_time=target_end,
+        exclude_lesson_id=lesson_id,
     )
     if has_overlap:
         raise LessonConflictError()
 
+    # 4. Остальные поля (цель уже обработана)
     update_data = lesson_update.model_dump(exclude_unset=True)
+    update_data.pop("student_id", None)
+    update_data.pop("group_id", None)
+
     for field, value in update_data.items():
         setattr(lesson, field, value)
 
     await db.flush()
-    await db.refresh(lesson)
-    return lesson
+    return await get_lesson(db, lesson.id, tutor_id)
 
+def _lesson_target_condition(lesson: Lesson):
+    """Условие 'та же цель': student_id для студенческих, group_id для групповых."""
+    if lesson.student_id is not None:
+        return Lesson.student_id == lesson.student_id
+    return Lesson.group_id == lesson.group_id
 
 async def delete_lesson(
-        db: AsyncSession,
-        lesson_id: int,
-        tutor_id: int,
-        delete_mode: str = "single"
+    db: AsyncSession,
+    lesson_id: int,
+    tutor_id: int,
+    delete_mode: str = "single",
 ) -> int:
-    """Удалить занятие с разными режимами. Возвращает количество удаленных."""
+    """Удалить занятие с разными режимами. Возвращает количество удалённых.
 
-    # Получаем исходное занятие
+    Режимы:
+        single              — только это занятие
+        future_all                 — будущие занятия этой цели (студента или группы)
+        future_weekday      — будущие занятия этой цели в тот же день недели
+        future_weekday_time — будущие занятия этой цели в тот же день недели и время
+    TODO:
+        Лишний JOIN на group — техдолг.
+    """
     lesson = await get_lesson(db, lesson_id, tutor_id)
     if not lesson:
         raise LessonNotFoundError()
 
     if delete_mode == "single":
-        # Только это занятие
         await db.delete(lesson)
         await db.flush()
         return 1
 
-    # Базовые условия для всех режимов
-    conditions = [
-        Lesson.tutor_id == tutor_id,
-        Lesson.student_id == lesson.student_id,
-        Lesson.start_time >= lesson.start_time  # начиная с текущего
-    ]
+    target_cond = _lesson_target_condition(lesson)
 
-    if delete_mode == "all_student":
-        # Все занятия этого ученика (не только будущие)
+    if delete_mode == "future_all":
         conditions = [
             Lesson.tutor_id == tutor_id,
-            Lesson.student_id == lesson.student_id
+            target_cond,
+            Lesson.start_time >= lesson.start_time,
         ]
 
     elif delete_mode == "future_weekday":
-        # Только в этот день недели
-        target_weekday = lesson.start_time.weekday()  # 0=пн, 6=вс
-        # PostgreSQL: 0=воскресенье, 1=понедельник, ..., 6=суббота
+        target_weekday = lesson.start_time.weekday()
         pg_weekday = (target_weekday + 1) % 7
-        conditions.append(func.extract('dow', Lesson.start_time) == pg_weekday)
+        conditions = [
+            Lesson.tutor_id == tutor_id,
+            target_cond,
+            Lesson.start_time >= lesson.start_time,
+            func.extract("dow", Lesson.start_time) == pg_weekday,
+        ]
 
     elif delete_mode == "future_weekday_time":
-        # В этот день недели и в это же время
         target_weekday = lesson.start_time.weekday()
         pg_weekday = (target_weekday + 1) % 7
         target_time = lesson.start_time.time()
+        conditions = [
+            Lesson.tutor_id == tutor_id,
+            target_cond,
+            Lesson.start_time >= lesson.start_time,
+            func.extract("dow", Lesson.start_time) == pg_weekday,
+            func.cast(Lesson.start_time, Time) == target_time,
+        ]
 
-        conditions.append(func.extract('dow', Lesson.start_time) == pg_weekday)
-        conditions.append(func.cast(Lesson.start_time, Time) == target_time)
+    else:
+        raise ValidationError(f"Unknown delete mode: {delete_mode}")
 
-    # Выполняем запрос
-    result = await db.execute(
-        select(Lesson).where(and_(*conditions))
-    )
+    result = await db.execute(select(Lesson).where(and_(*conditions)))
     lessons = result.scalars().all()
 
-    # Удаляем все найденные
     for l in lessons:
         await db.delete(l)
 
@@ -292,8 +286,7 @@ async def cancel_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Less
 
     lesson.is_cancelled = True
     await db.flush()
-    await db.refresh(lesson)
-    return lesson
+    return await get_lesson(db, lesson.id, tutor_id)
 
 
 async def pay_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Lesson:
@@ -304,8 +297,7 @@ async def pay_lesson(db: AsyncSession, lesson_id: int, tutor_id: int) -> Lesson:
 
     lesson.is_paid = True
     await db.flush()
-    await db.refresh(lesson)
-    return lesson
+    return await get_lesson(db, lesson.id, tutor_id)
 
 
 async def get_lessons_statistics(
@@ -388,33 +380,92 @@ async def get_lessons_statistics(
     }
 
 
-async def create_lessons_batch(db: AsyncSession, lessons_data: list[LessonCreate], tutor_id: int,) -> list[Lesson]:
-    """Создать серию занятий.
+def _overlaps_prepared(lesson_data: LessonCreate, prepared: list[Lesson]) -> bool:
+    """Есть ли пересечение с уже подготовленными занятиями батча."""
+    new_start = lesson_data.start_time
+    new_end = lesson_data.end_time or (new_start + timedelta(hours=1))
 
-    Плохие занятия пропускаются, создаются только валидные.
-    TODO: вернуть список ошибок вместе с created (вариант C).
+    for existing in prepared:
+        old_start = existing.start_time
+        old_end = existing.end_time or (old_start + timedelta(hours=1))
+
+        # Пересечение: old_start < new_end AND new_start < old_end
+        if old_start < new_end and new_start < old_end:
+            return True
+
+    return False
+
+
+async def create_lessons_batch(
+    db: AsyncSession,
+    lessons_data: list[LessonCreate],
+    tutor_id: int,
+) -> dict:
+    """Создать серию занятий. Возвращает {created, errors}.
+
+    Плохие занятия попадают в errors, хорошие создаются.
+    Overlap проверяется и с БД, и внутри батча (атомарно для каждого элемента).
     """
-    created = []
-    for lesson_data in lessons_data:
+    cache: dict = {}          # {(kind, id): True} — кэш проверок цели
+    prepared: list[Lesson] = []   # несохранённые Lesson
+    errors: list[dict] = []
+
+    for i, lesson_data in enumerate(lessons_data):
         try:
-            lesson = await create_lesson(db, lesson_data, tutor_id)
-            created.append(lesson)
-        except AppError:
-            continue
-    return created
+            # 1. Проверка цели (с кэшем)
+            if lesson_data.student_id is not None:
+                key = ("student", lesson_data.student_id)
+                if key not in cache:
+                    student = await get_student(db, lesson_data.student_id, tutor_id)
+                    if not student:
+                        raise StudentNotFoundError()
+                    cache[key] = True
 
+            elif lesson_data.group_id is not None:
+                key = ("group", lesson_data.group_id)
+                if key not in cache:
+                    group = await get_group(db, lesson_data.group_id, tutor_id)
+                    if not group:
+                        raise GroupNotFoundError()
+                    cache[key] = True
 
-async def delete_lessons_batch(
-        db: AsyncSession,
-        lesson_ids: list[int],
-        tutor_id: int,
-        delete_mode: str = "single"
-) -> int:
-    """Удалить несколько занятий. Возвращает количество удаленных."""
-    deleted_count = 0
+            # 2. Overlap с БД
+            if await _check_lesson_overlap(
+                db, tutor_id,
+                start_time=lesson_data.start_time,
+                end_time=lesson_data.end_time,
+            ):
+                raise LessonConflictError()
 
-    for lesson_id in lesson_ids:
-        count = await delete_lesson(db, lesson_id, tutor_id, delete_mode)
-        deleted_count += count
+            # 3. Overlap с уже подготовленными в батче
+            if _overlaps_prepared(lesson_data, prepared):
+                raise LessonConflictError()
 
-    return deleted_count
+            # 4. Собираем Lesson (не сохраняем)
+            lesson = Lesson(
+                tutor_id=tutor_id,
+                student_id=lesson_data.student_id,
+                group_id=lesson_data.group_id,
+                start_time=lesson_data.start_time,
+                end_time=lesson_data.end_time,
+                discipline=lesson_data.discipline,
+                topic=lesson_data.topic,
+                homework=lesson_data.homework,
+                score=lesson_data.score,
+                price=lesson_data.price,
+                homework_progress=lesson_data.homework_progress or {},
+            )
+            prepared.append(lesson)
+
+        except AppError as exc:
+            errors.append({"index": i, "detail": exc.detail})
+
+    # 5. Сохраняем всё разом
+    if prepared:
+        db.add_all(prepared)
+        await db.flush()
+        # перезагрузить каждый с eager load
+        for i, lesson in enumerate(prepared):
+            prepared[i] = await get_lesson(db, lesson.id, tutor_id)
+
+    return {"created": prepared, "errors": errors}

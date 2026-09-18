@@ -3,6 +3,8 @@ from sqlalchemy import select, and_
 from typing import Optional
 from collections import defaultdict
 
+from sqlalchemy.orm import selectinload
+
 from app.models.lesson import Lesson, ScoreType
 from app.models.exam import Exam
 from app.models.student import Student
@@ -23,7 +25,9 @@ async def get_student_stats(db: AsyncSession, student_id: int, tutor_id: int) ->
 
     # 1. Проверяем ученика
     student_result = await db.execute(
-        select(Student).where(
+        select(Student)
+        .options(selectinload(Student.groups))
+        .where(
             and_(
                 Student.id == student_id,
                 Student.tutor_id == tutor_id

@@ -2,13 +2,15 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List
 from datetime import datetime
 
+from app.schemas.shorts import GroupShort
+
 
 class StudentCreate(BaseModel):
     """Создание ученика"""
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     info: Optional[str] = Field(None, max_length=600)
-    groups: List[str] = Field(default_factory=list)
+    group_ids: List[int] = Field(default_factory=list)
     color: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
 
     @field_validator('first_name', 'last_name')
@@ -20,21 +22,18 @@ class StudentCreate(BaseModel):
             raise ValueError('Поле не может быть пустым')
         return v
 
-    @field_validator('groups')
+    @field_validator('group_ids')
     @classmethod
-    def validate_groups(cls, groups: List[str]) -> List[str]:
-        """Проверяем группы: убираем пустые, дубликаты, ограничиваем длину и количество"""
-        if len(groups) > 10:
+    def validate_group_ids(cls, ids: List[int]) -> List[int]:
+        """Убираем дубликаты, ограничиваем количество."""
+        if len(ids) > 10:
             raise ValueError('Максимум 10 групп')
-
+        seen = set()
         cleaned = []
-        for group in groups:
-            group = group.strip()
-            if group:
-                if len(group) > 100:
-                    raise ValueError(f'Название группы "{group}" слишком длинное (максимум 100 символов)')
-                if group not in cleaned:
-                    cleaned.append(group)
+        for gid in ids:
+            if gid not in seen:
+                seen.add(gid)
+                cleaned.append(gid)
         return cleaned
 
 
@@ -43,7 +42,7 @@ class StudentUpdate(BaseModel):
     first_name: Optional[str] = Field(None, min_length=1, max_length=100)
     last_name: Optional[str] = Field(None, min_length=1, max_length=100)
     info: Optional[str] = Field(None, max_length=600)
-    groups: Optional[List[str]] = None
+    group_ids: Optional[List[int]] = None
     color: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     is_active: Optional[bool] = None
 
@@ -57,24 +56,20 @@ class StudentUpdate(BaseModel):
                 raise ValueError('Поле не может быть пустым')
         return v
 
-    @field_validator('groups')
+    @field_validator('group_ids')
     @classmethod
-    def validate_groups(cls, groups: Optional[List[str]]) -> Optional[List[str]]:
-        """Проверяем группы: убираем пустые, дубликаты, ограничиваем длину и количество"""
-        if groups is not None:
-            if len(groups) > 10:
-                raise ValueError('Максимум 10 групп')
-
-            cleaned = []
-            for group in groups:
-                group = group.strip()
-                if group:
-                    if len(group) > 100:
-                        raise ValueError(f'Название группы "{group}" слишком длинное (максимум 100 символов)')
-                    if group not in cleaned:
-                        cleaned.append(group)
-            return cleaned
-        return groups
+    def validate_group_ids(cls, ids: Optional[List[int]]) -> Optional[List[int]]:
+        if ids is None:
+            return None
+        if len(ids) > 10:
+            raise ValueError('Максимум 10 групп')
+        seen = set()
+        cleaned = []
+        for gid in ids:
+            if gid not in seen:
+                seen.add(gid)
+                cleaned.append(gid)
+        return cleaned
 
 
 class StudentResponse(BaseModel):
@@ -84,7 +79,7 @@ class StudentResponse(BaseModel):
     first_name: str
     last_name: str
     info: Optional[str]
-    groups: List[str]
+    groups: List[GroupShort] = Field(default_factory=list)
     color: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     balance: float = 0.0
     is_active: bool

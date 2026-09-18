@@ -21,7 +21,7 @@ class Lesson(Base):
     id = Column(Integer, primary_key=True, index=True)
     tutor_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
     student_id = Column(Integer, ForeignKey('students.id', ondelete='CASCADE'), nullable=True, index=True)
-    group_name = Column(String(100), nullable=True)
+    group_id = Column(Integer, ForeignKey("groups.id", ondelete="SET NULL"), nullable=True, index=True)
 
     start_time = Column(DateTime(timezone=True), nullable=False, index=True)
     end_time = Column(DateTime(timezone=True), nullable=True)
@@ -41,16 +41,17 @@ class Lesson(Base):
 
     tutor = relationship("User", back_populates="lessons")
     student = relationship("Student", back_populates="lessons")
+    group = relationship("Group", back_populates="lessons")
     exams = relationship("Exam", back_populates="lesson")
 
     __table_args__ = (
         CheckConstraint('end_time IS NULL OR end_time > start_time', name='check_end_time_after_start'),
         CheckConstraint(
-            '(student_id IS NOT NULL AND group_name IS NULL) OR (student_id IS NULL AND group_name IS NOT NULL)',
+            '(student_id IS NOT NULL AND group_id IS NULL) OR (student_id IS NULL AND group_id IS NOT NULL)',
             name='check_lesson_target'
         ),
         Index('ix_lessons_tutor_start', 'tutor_id', 'start_time'),
         Index('ix_lessons_student_start', 'student_id', 'start_time'),
-        Index('ix_lessons_group_start', 'group_name', 'start_time'),
+        Index('ix_lessons_group_start', 'group_id', 'start_time'),
         Index('ix_lessons_tutor_paid', 'tutor_id', 'is_paid'),
     )

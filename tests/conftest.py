@@ -32,6 +32,37 @@ async def test_engine():
 
     await engine.dispose()  # закрыть пул соединений
 
+class FakeRedis:
+    """Фейковый Redis. incr → 1, лимит не срабатывает."""
+
+    async def incr(self, key: str) -> int:
+        return 1
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        return True
+
+    async def get(self, key: str):
+        return None
+
+    async def delete(self, *keys):
+        return 0
+
+    async def aclose(self):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def fake_redis(monkeypatch):
+    """Подменяет Redis на фейк во всех местах."""
+    import app.core.redis_client as redis_module
+    import app.core.rate_limiter as rate_limiter_module
+
+    fake = FakeRedis()
+    monkeypatch.setattr(redis_module, "r", fake)
+    monkeypatch.setattr(rate_limiter_module, "r", fake)
+
+    yield fake
+
 @pytest.fixture
 async def db(test_engine):
     session_maker = async_sessionmaker(test_engine, expire_on_commit=False)

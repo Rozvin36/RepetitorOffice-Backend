@@ -7,20 +7,24 @@ from alembic import context
 import sys
 from pathlib import Path
 
-# Добавляем путь к проекту
+# Добавляем путь к проекту (запуск alembic из папки alembic/)
 sys.path.append(str(Path(__file__).parent.parent))
 
 from app.core.config import settings
 from app.core.database import Base
 from app.models.user import User
 from app.models.student import Student
+from app.models.group import Group          # ← добавлено
 from app.models.lesson import Lesson
 from app.models.exam import Exam
 
 config = context.config
 
-# Передаем URL из settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# URL из settings. replace("%", "%%") — защита от configparser-интерполяции
+config.set_main_option(
+    "sqlalchemy.url",
+    settings.DATABASE_URL.replace("%", "%%"),
+)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -36,6 +40,8 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        compare_type=True,
+        compare_server_default=True,
     )
 
     with context.begin_transaction():
@@ -43,7 +49,12 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        compare_server_default=True,
+    )
 
     with context.begin_transaction():
         context.run_migrations()
