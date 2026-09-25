@@ -1,4 +1,4 @@
-from pydantic import model_validator
+from pydantic import model_validator, field_validator
 from pydantic_settings import BaseSettings
 from typing import Optional, List
 
@@ -28,8 +28,24 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: List[str] = ["*"]
 
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalize_db_url(cls, v):
+        if not v:
+            return v
+        # postgresql://... → postgresql+asyncpg://...
+        # postgres://...    → postgresql+asyncpg://...
+        if v.startswith("postgresql+asyncpg://"):
+            return v
+        if v.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + v[len("postgresql://"):]
+        if v.startswith("postgres://"):
+            return "postgresql+asyncpg://" + v[len("postgres://"):]
+        return v
+
     @model_validator(mode="after")
     def build_database_url(self):
+        # если URL всё ещё пуст — собираем из POSTGRES_*
         if not self.DATABASE_URL:
             if not (self.POSTGRES_USER and self.POSTGRES_PASSWORD and self.POSTGRES_DB):
                 raise ValueError("Either DATABASE_URL or POSTGRES_* must be set")
