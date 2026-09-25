@@ -1,3 +1,5 @@
+"""TODO: Переделать все к чертовой матери"""
+
 from datetime import datetime
 
 # POST /lessons

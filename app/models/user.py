@@ -10,6 +10,7 @@ class SubscriptionType(str, enum.Enum):
     FREE = "free"
     BASIC = "basic"
     PRO = "pro"
+    EXTERNAL = "external"
 
 
 class User(Base):

@@ -1,55 +1,43 @@
+import time
+from collections import defaultdict
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
-
 from app.core.exceptions import RateLimitError
-from app.core.redis_client import r
-from app.models import User
 
-LIMIT_BY_SECOND = 12                  # глобальный, по IP
-LIMIT_STRICT_BY_SECOND = 2            # строгий, по user_id
-LIMIT_AUTH_BY_MINUTE = 10             # auth, по IP
+LIMIT_BY_SECOND = 12
+LIMIT_AUTH_BY_MINUTE = 10
+
+_buckets: dict[str, list[float]] = defaultdict(list)
+
+
+def _check(key: str, limit: int, window: int) -> bool:
+    now = time.time()
+    _buckets[key] = [t for t in _buckets[key] if t > now - window]
+    if len(_buckets[key]) >= limit:
+        return False
+    _buckets[key].append(now)
+    return True
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """12 req/sec на IP. Срабатывает до роутинга."""
     async def dispatch(self, request: Request, call_next):
-        # Пропускаем OPTIONS запросы (CORS)
         if request.method == "OPTIONS":
             return await call_next(request)
 
-        # Ключ по IP
         key = f"rate_limit:{request.client.host}"
+        if not _check(key, LIMIT_BY_SECOND, 1):
+            return JSONResponse(status_code=429, content={"detail": "Too many requests"})
 
-        current = await r.incr(key)
-        if current == 1:
-            await r.expire(key, 1)  # 1 секунда
-        if current > LIMIT_BY_SECOND:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Too many requests, try again later"}
-            )
+        return await call_next(request)
 
-        response = await call_next(request)
-        return response
-
-async def strict_rate_limit(current_user: User) -> None:
-    """2 req/sec на user_id. Для тяжёлых операций.
-
-    TODO: Очень на будущее, сделать для тяжелых операций
-    """
-    key = f"rate_limit_strict:user:{current_user.id}"
-    current = await r.incr(key)
-    if current == 1:
-        await r.expire(key, 1)
-    if current > LIMIT_STRICT_BY_SECOND:
-        raise RateLimitError()
 
 async def auth_rate_limit(request: Request) -> None:
-    """10 req/min на IP. Для /auth/*."""
     key = f"rate_limit_auth:{request.client.host}"
-    current = await r.incr(key)
-    if current == 1:
-        await r.expire(key, 60)
-    if current > LIMIT_AUTH_BY_MINUTE:
+    if not _check(key, LIMIT_AUTH_BY_MINUTE, 60):
         raise RateLimitError()
+
+
+async def strict_rate_limit(current_user) -> None:
+    # пока не используется
+    pass

@@ -1,0 +1,40 @@
+# Секреты
+.env
+.env.*
+!.env.example
+
+# Git
+.git/
+.gitignore
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Alembic
+alembic.ini.local
+*.log
+logs/
+
+# Кэши
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Прочее
+*.md
+docker-compose.yml
+docker-compose.yaml
+tests/

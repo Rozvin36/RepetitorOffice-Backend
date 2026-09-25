@@ -5,7 +5,6 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.database import engine
-from app.core.redis_client import r
 from app.api.routers import auth, student, group, lesson, finance, exam, stats
 from app.core.exceptions import AppError
 from app.core.rate_limiter import RateLimitMiddleware
@@ -18,9 +17,7 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-
     yield
-    await r.aclose()
     await engine.dispose()
 
 app = FastAPI(
@@ -37,6 +34,7 @@ async def app_error_handler(_request: Request, exc: AppError):
     )
 
 # CORS
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -44,7 +42,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(RateLimitMiddleware)
 
 # Роуты
 app.include_router(auth.router, prefix=settings.API_V1_STR)

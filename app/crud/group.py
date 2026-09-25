@@ -12,13 +12,12 @@ from app.models.student import Student
 
 
 async def create_group(db, tutor_id, name, color=None) -> Group:
-    """Создать группу. 409, если имя занято у этого репетитора."""
     group = Group(tutor_id=tutor_id, name=name, color=color)
     db.add(group)
     try:
-        await db.flush()
+        async with db.begin_nested():   # ← savepoint
+            await db.flush()
     except IntegrityError as exc:
-        await db.rollback()
         if _is_unique_violation(exc, "uq_groups_tutor_name"):
             raise GroupNameConflictError() from exc
         raise
@@ -27,10 +26,19 @@ async def create_group(db, tutor_id, name, color=None) -> Group:
 
 
 def _is_unique_violation(exc: IntegrityError, constraint_name: str) -> bool:
+    """Проверяет, что IntegrityError — это unique violation по конкретному constraint."""
     orig = getattr(exc, "orig", None)
-    if not isinstance(orig, UniqueViolationError):
+    if orig is None:
         return False
-    return getattr(orig, "constraint_name", None) == constraint_name
+
+    # asyncpg-исключение внутри SQLAlchemy-обёртки
+    # orig.__cause__ — оригинальный asyncpg.UniqueViolationError
+    inner = getattr(orig, "__cause__", None) or orig
+
+    if not isinstance(inner, UniqueViolationError):
+        return False
+
+    return getattr(inner, "constraint_name", None) == constraint_name
 
 
 async def add_student_to_group(db: AsyncSession, tutor_id: int, student_id: int, group_id: int) -> None:
@@ -93,28 +101,20 @@ async def get_groups(
     return list(result.scalars().all())
 
 
-async def update_group(
-    db: AsyncSession,
-    tutor_id: int,
-    group_id: int,
-    name: Optional[str] = None,
-    color: Optional[str] = None,
-) -> Group:
-    """Обновить группу. 404, если не найдена. 409, если новое имя занято."""
+async def update_group(db, tutor_id, group_id, name=None, color=None) -> Group:
     group = await get_group(db, group_id, tutor_id)
     if not group:
         raise GroupNotFoundError()
 
     if name is not None and name != group.name:
         group.name = name
-
     if color is not None:
         group.color = color
 
     try:
-        await db.flush()
+        async with db.begin_nested():
+            await db.flush()
     except IntegrityError as exc:
-        await db.rollback()
         if _is_unique_violation(exc, "uq_groups_tutor_name"):
             raise GroupNameConflictError() from exc
         raise

@@ -1,11 +1,24 @@
 # POST /students
 async def test_create_student_full_success(auth_client):
     """Создание ученика со всеми полями."""
+    payload_post_group = {
+        "name": "ЕГЭ математика",
+        "color": "#FF5733"
+    }
+    response = await auth_client.post("/api/v1/groups", json=payload_post_group)
+
+    data = response.json()
+    assert response.status_code == 201
+    # assert data["id"] is not None
+    assert data["name"] == "ЕГЭ математика"
+    assert data["color"] == "#FF5733"
+    group_id = data["id"]
+
     payload = {
         "first_name": "Пётр",
         "last_name": "Петров",
         "info": "10 класс",
-        "groups": ["ЕГЭ математика"],
+        "group_ids": [group_id],
         "color": "#FF5733"
     }
     response = await auth_client.post("/api/v1/students", json=payload)
@@ -15,7 +28,12 @@ async def test_create_student_full_success(auth_client):
     assert data["first_name"] == "Пётр"
     assert data["last_name"] == "Петров"
     assert data["info"] == "10 класс"
-    assert data["groups"] == ["ЕГЭ математика"]
+
+    assert len(data["groups"]) == 1
+    assert data["groups"][0]["id"] == group_id
+    assert data["groups"][0]["name"] == "ЕГЭ математика"
+    assert data["groups"][0]["color"] == "#FF5733"
+
     assert data["color"] == "#FF5733"
     assert data["balance"] == 0.0
     assert data["is_active"] is True
@@ -45,7 +63,6 @@ async def test_create_student_no_first_name(auth_client):
     payload = {
         "last_name": "Петров",
         "info": "10 класс",
-        "groups": ["ЕГЭ математика"],
         "color": "#FF5733"
     }
     response = await auth_client.post("/api/v1/students", json=payload)
@@ -56,18 +73,17 @@ async def test_create_student_no_last_name(auth_client):
     payload = {
         "first_name": "Пётр",
         "info": "10 класс",
-        "groups": ["ЕГЭ математика"],
         "color": "#FF5733"
     }
     response = await auth_client.post("/api/v1/students", json=payload)
     assert response.status_code == 422
 
 async def test_create_student_auth(client):
+    """Создание ученика без токена"""
     payload = {
         "first_name": "Пётр",
         "last_name": "Петров",
         "info": "10 класс",
-        "groups": ["ЕГЭ математика"],
         "color": "#FF5733"
     }
     response = await client.post("/api/v1/students", json=payload)
@@ -505,7 +521,7 @@ async def test_get_student_statistics_no_auth(client):
 
 
 # GET /students/statistics
-async def test_students_statistics_success_with_data(auth_client):
+async def test_get_students_statistics_success_with_data(auth_client):
     """Статистика всех учеников — два студента, у одного занятие."""
     # 1. Создаём двух студентов
     s1_response = await auth_client.post("/api/v1/students", json={
@@ -549,13 +565,13 @@ async def test_students_statistics_success_with_data(auth_client):
     assert by_id[s2_id]["total_lessons"] == 0
     assert by_id[s2_id]["total_paid"] == 0
 
-async def test_students_statistics_success_empty(auth_client):
+async def test_get_students_statistics_success_empty(auth_client):
     """Нет студентов → пустой список."""
     response = await auth_client.get("/api/v1/students/statistics")
     assert response.status_code == 200
     assert response.json() == []
 
-async def test_students_statistics_no_auth(client):
+async def test_get_students_statistics_no_auth(client):
     """Статистика всех без токена → 401."""
     response = await client.get("/api/v1/students/statistics")
     assert response.status_code == 401
