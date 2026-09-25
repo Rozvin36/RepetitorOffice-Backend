@@ -48,6 +48,11 @@ docker-compose.override.yml
 .coverage
 htmlcov/
 
+#idea
+.idea/
+.vscode/
+*.iml
+
 # Node (если есть фронтенд)
 node_modules/
 dist/
