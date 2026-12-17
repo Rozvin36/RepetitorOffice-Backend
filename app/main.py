@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.database import engine
-from app.api.routers import auth, student, group, lesson, finance, exam, stats
+from app.api.routers import auth, student, group, lesson, finance, exam, stats, health
 from app.core.exceptions import AppError
 from app.core.rate_limiter import RateLimitMiddleware
 import logging
@@ -48,6 +48,7 @@ app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(student.router, prefix=settings.API_V1_STR)
 app.include_router(lesson.router, prefix=settings.API_V1_STR)
 app.include_router(group.router, prefix=settings.API_V1_STR)
+app.include_router(health.router, prefix=settings.API_V1_STR)
 app.include_router(finance.router, prefix=settings.API_V1_STR)
 app.include_router(exam.router, prefix=settings.API_V1_STR)
 app.include_router(stats.router, prefix=settings.API_V1_STR)
