@@ -9,7 +9,7 @@ from app.main import app
 
 async def test_health_ok(client: AsyncClient):
     """Проверка статуса приложения при живой БД."""
-    response = await client.get("/health/")
+    response = await client.get("/health")
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",

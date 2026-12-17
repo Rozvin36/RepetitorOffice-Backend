@@ -13,7 +13,7 @@ class Health(BaseModel):
     database: str
 
 
-@router.get("/", response_model=Health)
+@router.get("", response_model=Health)
 async def get_health(db: AsyncSession = Depends(get_db)) -> Health:
     """Получить текущий статус приложения и подключения к БД."""
     try:
