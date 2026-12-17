@@ -1,430 +1,399 @@
-# POST /groups
-async def test_create_group_success(auth_client):
-    """Успешное создание группы"""
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
+from httpx import AsyncClient
 
-    data = response.json()
+
+# POST /groups
+async def test_create_group_success(auth_client: AsyncClient, create_group):
+    data = await create_group(auth_client, name="ЕГЭ математика", color="#FF5733")
     assert "id" in data
     assert data["name"] == "ЕГЭ математика"
     assert data["color"] == "#FF5733"
 
-async def test_create_group_no_color(auth_client):
-    """Создание группы без цвета"""
-    payload = {
-        "name": "ЕГЭ математика"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
 
-    data = response.json()
+async def test_create_group_no_color(auth_client: AsyncClient, create_group):
+    data = await create_group(auth_client, name="ЕГЭ математика", color=None)
     assert "id" in data
     assert data["name"] == "ЕГЭ математика"
     assert data["color"] is None
 
-async def test_create_group_name_conflict(auth_client):
-    """Создание группы с таким же названием как у существующей, для одного репетитора"""
-    payload_group1 = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload_group1)
-    assert response.status_code == 201
 
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
+async def test_create_group_name_conflict(auth_client: AsyncClient, create_group):
+    await create_group(auth_client, name="ЕГЭ математика", color="#FF5733")
 
-    payload_group2 = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5731"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload_group2)
+    response = await auth_client.post(
+        "/api/v1/groups",
+        json={"name": "ЕГЭ математика", "color": "#FF5731"},
+    )
     assert response.status_code == 409
 
-async def test_create_group_name_conflict_not_yours(auth_client_factory):
-    """Создание группы с таким же названием как у существующей, для двух репетиторов"""
+
+async def test_create_group_name_conflict_different_tutors(
+    auth_client_factory,
+    create_group,
+):
     user1 = await auth_client_factory()
     user2 = await auth_client_factory()
 
-    payload_group1 = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await user1.post("/api/v1/groups", json=payload_group1)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
+    group1 = await create_group(user1, name="ЕГЭ математика", color="#FF5733")
+    group2 = await create_group(user2, name="ЕГЭ математика", color="#FF5733")
+    assert group1["id"] != group2["id"]
 
 
-    payload_group2 = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await user2.post("/api/v1/groups", json=payload_group2)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
-
-async def test_create_group_invalid_name(auth_client):
-    """Создание группы без имени"""
-    payload = {
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
+async def test_create_group_invalid_name(auth_client: AsyncClient):
+    response = await auth_client.post("/api/v1/groups", json={"color": "#FF5733"})
     assert response.status_code == 422
 
-async def test_create_group_invalid_color(auth_client):
-    """Создание группы с некорректным цветом"""
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FG5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
+
+async def test_create_group_invalid_color(auth_client: AsyncClient):
+    response = await auth_client.post(
+        "/api/v1/groups",
+        json={"name": "ЕГЭ математика", "color": "#FG5733"},
+    )
     assert response.status_code == 422
 
-async def test_create_group_no_auth(client):
-    """Создание группы без токена"""
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await client.post("/api/v1/groups", json=payload)
+
+async def test_create_group_no_auth(client: AsyncClient):
+    response = await client.post(
+        "/api/v1/groups",
+        json={"name": "ЕГЭ математика", "color": "#FF5733"},
+    )
     assert response.status_code == 401
 
+
 # GET /groups
-async def test_get_groups_success(auth_client):
-    """Успешное получение групп"""
-    payload1 = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload1)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
-
-    payload2 = {
-        "name": "ЕГЭ физика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload2)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ физика"
-    assert data["color"] == "#FF5733"
+async def test_get_groups_success(auth_client: AsyncClient, create_group):
+    await create_group(auth_client, name="ЕГЭ математика", color="#FF5733")
+    await create_group(auth_client, name="ЕГЭ физика", color="#3357FF")
 
     response = await auth_client.get("/api/v1/groups")
     assert response.status_code == 200
 
     data = response.json()
-    assert "id" in data[0]
-    assert data[0]["name"] == "ЕГЭ математика"
-    assert data[0]["color"] == "#FF5733"
-    assert "id" in data[1]
-    assert data[1]["name"] == "ЕГЭ физика"
-    assert data[1]["color"] == "#FF5733"
+    assert len(data) == 2
+    assert {g["name"] for g in data} == {"ЕГЭ математика", "ЕГЭ физика"}
 
-async def test_get_groups_no_groups(auth_client):
+
+async def test_get_groups_empty(auth_client: AsyncClient):
     response = await auth_client.get("/api/v1/groups")
     assert response.status_code == 200
-    data = response.json()
-    assert data == []
+    assert response.json() == []
 
-async def test_get_groups_no_auth(client):
-    """Получение групп без токена"""
+
+async def test_get_groups_no_auth(client: AsyncClient):
     response = await client.get("/api/v1/groups")
     assert response.status_code == 401
 
+
 # GET /groups/{group_id}
-async def test_get_group_success(auth_client):
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
+async def test_get_group_success(auth_client: AsyncClient, create_group):
+    group = await create_group(auth_client, name="ЕГЭ математика", color="#FF5733")
 
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
-
-    group_id = data["id"]
-    response = await auth_client.get(f"/api/v1/groups/{group_id}")
+    response = await auth_client.get(f"/api/v1/groups/{group['id']}")
     assert response.status_code == 200
     data = response.json()
-    assert data["id"] == group_id
+    assert data["id"] == group["id"]
     assert data["name"] == "ЕГЭ математика"
     assert data["color"] == "#FF5733"
 
-async def test_get_group_not_yours(auth_client_factory):
+
+async def test_get_group_not_yours(auth_client_factory, create_group):
     user1 = await auth_client_factory()
     user2 = await auth_client_factory()
 
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await user1.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
-
-    group_id = data["id"]
-    response = await user2.get(f"/api/v1/groups/{group_id}")
+    group = await create_group(user1, name="ЕГЭ математика")
+    response = await user2.get(f"/api/v1/groups/{group['id']}")
     assert response.status_code == 404
 
-async def test_get_group_no_auth(client):
+
+async def test_get_group_no_auth(client: AsyncClient):
     response = await client.get("/api/v1/groups/2301")
     assert response.status_code == 401
 
+
 # PUT /groups/{group_id}
-async def test_put_group_full_payload_success(auth_client):
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
+async def test_put_group_full_payload_success(auth_client: AsyncClient, create_group):
+    group = await create_group(auth_client, name="ЕГЭ математика", color="#FF5733")
 
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
-
-    group_id = data["id"]
-    put_payload = {
-        "name": "ЕГЭ математика (профиль)",
-        "color": "#3357FF"
-    }
-    response = await auth_client.put(f"/api/v1/groups/{group_id}", json=put_payload)
+    response = await auth_client.put(
+        f"/api/v1/groups/{group['id']}",
+        json={"name": "ЕГЭ математика (профиль)", "color": "#3357FF"},
+    )
     assert response.status_code == 200
     data = response.json()
-    assert data["id"] == group_id
+    assert data["id"] == group["id"]
     assert data["name"] == "ЕГЭ математика (профиль)"
     assert data["color"] == "#3357FF"
 
-async def test_put_group_name_success(auth_client):
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
 
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
+async def test_put_group_name_only_success(auth_client: AsyncClient, create_group):
+    group = await create_group(auth_client, name="ЕГЭ математика", color="#FF5733")
 
-    group_id = data["id"]
-    put_payload = {
-        "name": "ЕГЭ математика (профиль)"
-    }
-    response = await auth_client.put(f"/api/v1/groups/{group_id}", json=put_payload)
+    response = await auth_client.put(
+        f"/api/v1/groups/{group['id']}",
+        json={"name": "ЕГЭ математика (профиль)"},
+    )
     assert response.status_code == 200
     data = response.json()
-    assert data["id"] == group_id
     assert data["name"] == "ЕГЭ математика (профиль)"
     assert data["color"] == "#FF5733"
 
-async def test_put_group_color_success(auth_client):
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
 
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
+async def test_put_group_color_only_success(auth_client: AsyncClient, create_group):
+    group = await create_group(auth_client, name="ЕГЭ математика", color="#FF5733")
 
-    group_id = data["id"]
-    put_payload = {
-        "color": "#3357FF"
-    }
-    response = await auth_client.put(f"/api/v1/groups/{group_id}", json=put_payload)
+    response = await auth_client.put(
+        f"/api/v1/groups/{group['id']}",
+        json={"color": "#3357FF"},
+    )
     assert response.status_code == 200
     data = response.json()
-    assert data["id"] == group_id
     assert data["name"] == "ЕГЭ математика"
     assert data["color"] == "#3357FF"
 
-async def test_put_group_not_yours(auth_client_factory):
+
+async def test_put_group_not_yours(auth_client_factory, create_group):
     user1 = await auth_client_factory()
     user2 = await auth_client_factory()
 
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await user1.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
-
-    group_id = data["id"]
-
-    put_payload = {
-        "name": "ЕГЭ математика (профиль)",
-        "color": "#3357FF"
-    }
-    response = await user2.put(f"/api/v1/groups/{group_id}", json=put_payload)
+    group = await create_group(user1, name="ЕГЭ математика")
+    response = await user2.put(
+        f"/api/v1/groups/{group['id']}",
+        json={"name": "ЕГЭ математика (профиль)", "color": "#3357FF"},
+    )
     assert response.status_code == 404
 
-async def test_put_group_name_conflict(auth_client):
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
 
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
+async def test_put_group_name_conflict(auth_client: AsyncClient, create_group):
+    group1 = await create_group(auth_client, name="ЕГЭ математика")
+    await create_group(auth_client, name="ЕГЭ математика (профиль)")
 
-    group_id = data["id"]
-
-    payload = {
-        "name": "ЕГЭ математика (профиль)",
-        "color": "#3357FF"
-    }
-    response = await auth_client.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика (профиль)"
-    assert data["color"] == "#3357FF"
-
-    put_payload = {
-        "name": "ЕГЭ математика (профиль)",
-        "color": "#3357FF"
-    }
-    response = await auth_client.put(f"/api/v1/groups/{group_id}", json=put_payload)
+    response = await auth_client.put(
+        f"/api/v1/groups/{group1['id']}",
+        json={"name": "ЕГЭ математика (профиль)", "color": "#3357FF"},
+    )
     assert response.status_code == 409
 
-async def test_put_group_name_conflict_not_yours(auth_client_factory):
 
+async def test_put_group_name_conflict_different_tutors(
+    auth_client_factory,
+    create_group,
+):
     user1 = await auth_client_factory()
     user2 = await auth_client_factory()
 
-    payload = {
-        "name": "ЕГЭ математика",
-        "color": "#FF5733"
-    }
-    response = await user1.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
+    group1 = await create_group(user1, name="ЕГЭ математика")
+    await create_group(user2, name="ЕГЭ математика (профиль)")
 
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика"
-    assert data["color"] == "#FF5733"
-
-    group_id = data["id"]
-
-    payload = {
-        "name": "ЕГЭ математика (профиль)",
-        "color": "#3357FF"
-    }
-    response = await user2.post("/api/v1/groups", json=payload)
-    assert response.status_code == 201
-
-    data = response.json()
-    assert "id" in data
-    assert data["name"] == "ЕГЭ математика (профиль)"
-    assert data["color"] == "#3357FF"
-
-    put_payload = {
-        "name": "ЕГЭ математика (профиль)",
-        "color": "#3357FF"
-    }
-    response = await user1.put(f"/api/v1/groups/{group_id}", json=put_payload)
+    response = await user1.put(
+        f"/api/v1/groups/{group1['id']}",
+        json={"name": "ЕГЭ математика (профиль)", "color": "#3357FF"},
+    )
     assert response.status_code == 200
-    data = response.json()
-    assert data["id"] == group_id
-    assert data["name"] == "ЕГЭ математика (профиль)"
-    assert data["color"] == "#3357FF"
+    assert response.json()["name"] == "ЕГЭ математика (профиль)"
 
-async def test_put_group_no_auth(client):
+
+async def test_put_group_no_auth(client: AsyncClient):
     response = await client.put("/api/v1/groups/2301")
     assert response.status_code == 401
 
+
 # GET /groups/{group_id}/students
-async def test_get_group_students_full_success(auth_client):
-    pass
+async def test_get_group_students_success(
+    auth_client: AsyncClient,
+    create_group,
+    create_student,
+):
+    group = await create_group(auth_client, name="ЕГЭ математика")
+    student = await create_student(auth_client)
 
-async def test_get_group_students_no_students(auth_client):
-    pass
+    add_response = await auth_client.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": student["id"]},
+    )
+    assert add_response.status_code in (200, 201)
 
-async def test_get_group_students_group_not_found(auth_client):
-    pass
+    response = await auth_client.get(f"/api/v1/groups/{group['id']}/students")
+    assert response.status_code == 200
+    students = response.json()
+    assert len(students) == 1
+    assert students[0]["id"] == student["id"]
 
-async def test_get_group_students_group_not_yours(auth_client_factory):
-    pass
 
-async def test_get_group_students_no_auth(client):
-    pass
+async def test_get_group_students_empty(auth_client: AsyncClient, create_group):
+    group = await create_group(auth_client, name="ЕГЭ математика")
+    response = await auth_client.get(f"/api/v1/groups/{group['id']}/students")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+async def test_get_group_students_group_not_found(auth_client: AsyncClient):
+    response = await auth_client.get("/api/v1/groups/999999/students")
+    assert response.status_code == 404
+
+
+async def test_get_group_students_group_not_yours(auth_client_factory, create_group):
+    user1 = await auth_client_factory()
+    user2 = await auth_client_factory()
+
+    group = await create_group(user1, name="ЕГЭ математика")
+    response = await user2.get(f"/api/v1/groups/{group['id']}/students")
+    assert response.status_code == 404
+
+
+async def test_get_group_students_no_auth(client: AsyncClient):
+    response = await client.get("/api/v1/groups/1/students")
+    assert response.status_code == 401
+
 
 # POST /groups/{group_id}/students
-def test_post_group_add_student_success(auth_client):
-    pass
+async def test_post_group_add_student_success(
+    auth_client: AsyncClient,
+    create_group,
+    create_student,
+):
+    group = await create_group(auth_client, name="ЕГЭ математика")
+    student = await create_student(auth_client)
 
-async def test_post_group_add_student_conflict(auth_client):
-    pass
+    response = await auth_client.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": student["id"]},
+    )
+    assert response.status_code in (200, 201)
 
-async def test_post_group_add_student_not_found(auth_client):
-    pass
 
-async def test_post_group_add_student_not_yours(auth_client_factory):
-    pass
+async def test_post_group_add_student_conflict(
+    auth_client: AsyncClient,
+    create_group,
+    create_student,
+):
+    group = await create_group(auth_client, name="ЕГЭ математика")
+    student = await create_student(auth_client)
 
-async def test_post_group_not_found_add_student(auth_client):
-    pass
+    first = await auth_client.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": student["id"]},
+    )
+    assert first.status_code in (200, 201)
 
-async def test_post_group_not_yours_add_student(auth_client_factory):
-    pass
+    second = await auth_client.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": student["id"]},
+    )
+    assert second.status_code == 409
 
-def test_post_group_add_student_no_auth(client):
-    pass
+
+async def test_post_group_add_student_not_found(auth_client: AsyncClient, create_group):
+    group = await create_group(auth_client, name="ЕГЭ математика")
+    response = await auth_client.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": 999999},
+    )
+    assert response.status_code == 404
+
+
+async def test_post_group_add_student_not_yours(
+    auth_client_factory,
+    create_group,
+    create_student,
+):
+    user1 = await auth_client_factory()
+    user2 = await auth_client_factory()
+
+    group = await create_group(user1, name="ЕГЭ математика")
+    student_of_user2 = await create_student(user2)
+
+    response = await user1.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": student_of_user2["id"]},
+    )
+    assert response.status_code == 404
+
+
+async def test_post_group_not_found_add_student(
+    auth_client: AsyncClient,
+    create_student,
+):
+    student = await create_student(auth_client)
+    response = await auth_client.post(
+        "/api/v1/groups/999999/students",
+        json={"student_id": student["id"]},
+    )
+    assert response.status_code == 404
+
+
+async def test_post_group_not_yours_add_student(
+    auth_client_factory,
+    create_group,
+    create_student,
+):
+    user1 = await auth_client_factory()
+    user2 = await auth_client_factory()
+
+    group_of_user1 = await create_group(user1, name="ЕГЭ математика")
+    student_of_user2 = await create_student(user2)
+
+    response = await user2.post(
+        f"/api/v1/groups/{group_of_user1['id']}/students",
+        json={"student_id": student_of_user2["id"]},
+    )
+    assert response.status_code == 404
+
+
+async def test_post_group_add_student_no_auth(client: AsyncClient):
+    response = await client.post("/api/v1/groups/1/students", json={"student_id": 1})
+    assert response.status_code == 401
+
 
 # DELETE /groups/{group_id}/students/{student_id}
-async def test_delete_group_student_success(auth_client):
-    pass
+async def test_delete_group_student_success(
+    auth_client: AsyncClient,
+    create_group,
+    create_student,
+):
+    group = await create_group(auth_client, name="ЕГЭ математика")
+    student = await create_student(auth_client)
 
-async def test_delete_group_student_not_found(auth_client):
-    pass
+    await auth_client.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": student["id"]},
+    )
 
-async def test_delete_group_student_not_yours(auth_client_factory):
-    pass
+    response = await auth_client.delete(
+        f"/api/v1/groups/{group['id']}/students/{student['id']}",
+    )
+    assert response.status_code in (200, 204)
 
-async def test_delete_group_student_no_auth(client):
-    pass
+    students_response = await auth_client.get(f"/api/v1/groups/{group['id']}/students")
+    assert students_response.status_code == 200
+    assert students_response.json() == []
 
+
+async def test_delete_group_student_not_found(auth_client: AsyncClient, create_group):
+    group = await create_group(auth_client, name="ЕГЭ математика")
+    response = await auth_client.delete(f"/api/v1/groups/{group['id']}/students/999999")
+    assert response.status_code == 404
+
+
+async def test_delete_group_student_not_yours(
+    auth_client_factory,
+    create_group,
+    create_student,
+):
+    user1 = await auth_client_factory()
+    user2 = await auth_client_factory()
+
+    group = await create_group(user1, name="ЕГЭ математика")
+    student = await create_student(user1)
+    await user1.post(
+        f"/api/v1/groups/{group['id']}/students",
+        json={"student_id": student["id"]},
+    )
+
+    response = await user2.delete(
+        f"/api/v1/groups/{group['id']}/students/{student['id']}",
+    )
+    assert response.status_code == 404
+
+
+async def test_delete_group_student_no_auth(client: AsyncClient):
+    response = await client.delete("/api/v1/groups/1/students/1")
+    assert response.status_code == 401

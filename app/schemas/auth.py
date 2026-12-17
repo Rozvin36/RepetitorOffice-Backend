@@ -1,4 +1,5 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from datetime import datetime
+from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 
 
 class RegisterRequest(BaseModel):
@@ -7,6 +8,17 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=6, max_length=50)
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
+    privacy_consent: bool = Field(
+        ...,
+        description="Согласие на обработку персональных данных"
+    )
+
+    @field_validator('privacy_consent')
+    @classmethod
+    def validate_privacy_consent(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError('Необходимо согласие на обработку персональных данных')
+        return v
 
     @field_validator('first_name', 'last_name')
     @classmethod
@@ -37,6 +49,7 @@ class UserResponse(BaseModel):
     first_name: str
     last_name: str
     is_active: bool
+    privacy_consent_at: datetime
+    privacy_policy_version: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

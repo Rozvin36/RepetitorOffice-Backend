@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: a09b9866cf35
+Revision ID: 4abcc5f8ad20
 Revises: 
-Create Date: 2026-09-17 13:47:12.909772
+Create Date: 2026-09-25 18:39:44.166694
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'a09b9866cf35'
+revision: str = '4abcc5f8ad20'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -27,8 +27,10 @@ def upgrade() -> None:
     sa.Column('first_name', sa.String(length=100), nullable=True),
     sa.Column('last_name', sa.String(length=100), nullable=True),
     sa.Column('telegram_id', sa.BigInteger(), nullable=True),
-    sa.Column('subscription_type', sa.Enum('free', 'basic', 'pro', name='subscriptiontype'), nullable=False),
+    sa.Column('subscription_type', sa.Enum('free', 'basic', 'pro', 'external', name='subscriptiontype'), nullable=False),
     sa.Column('subscription_expires_at', sa.Date(), nullable=True),
+    sa.Column('privacy_consent_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('privacy_policy_version', sa.String(length=20), nullable=False),
     sa.Column('is_active', sa.Boolean(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),

@@ -33,7 +33,6 @@ class Exam(Base):
     notes = Column(String(500), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    # Relationships
     tutor = relationship("User", back_populates="exams")
     student = relationship("Student", back_populates="exams")
     lesson = relationship("Lesson", back_populates="exams")

@@ -1,0 +1,1 @@
+"""TODO: Заменить class Config на model_config = ConfigDict(from_attributes=True)"""

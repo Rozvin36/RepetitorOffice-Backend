@@ -1,10 +1,8 @@
 import enum
 from sqlalchemy import Column, Integer, String, BigInteger, Date, DateTime, Boolean, Enum
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
-
 
 class SubscriptionType(str, enum.Enum):
     FREE = "free"
@@ -32,6 +30,9 @@ class User(Base):
         nullable=False,
     )
     subscription_expires_at = Column(Date, nullable=True)
+
+    privacy_consent_at = Column(DateTime(timezone=True), nullable=False)
+    privacy_policy_version = Column(String(20), nullable=False)
 
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

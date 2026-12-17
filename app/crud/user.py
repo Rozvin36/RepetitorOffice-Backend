@@ -1,6 +1,9 @@
+from datetime import datetime, timezone
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+from app.core.constants import PRIVACY_POLICY_VERSION
 from app.core.exceptions import InvalidCredentialsError, EmailAlreadyRegisteredError
 from app.models.user import User
 from app.core.security import get_password_hash, verify_password
@@ -30,7 +33,9 @@ async def create_user(db: AsyncSession, user_data: RegisterRequest) -> User:
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
         first_name=user_data.first_name,
-        last_name=user_data.last_name
+        last_name=user_data.last_name,
+        privacy_consent_at=datetime.now(timezone.utc),
+        privacy_policy_version=PRIVACY_POLICY_VERSION,
     )
     db.add(user)
     await db.flush()

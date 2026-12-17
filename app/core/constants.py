@@ -19,3 +19,5 @@ OGE_MAX_SCORES = {
 # Список предметов для ЕГЭ/ОГЭ
 EGE_SUBJECTS = list(OGE_MAX_SCORES.keys())
 OGE_SUBJECTS = EGE_SUBJECTS
+
+PRIVACY_POLICY_VERSION = "1.0"
